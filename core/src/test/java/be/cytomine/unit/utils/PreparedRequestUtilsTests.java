@@ -88,4 +88,20 @@ public class PreparedRequestUtilsTests {
         // nothing non-ASCII is left anywhere in the URI, query included
         assertThat(uri.toString()).isEqualTo(uri.toASCIIString());
     }
+
+    @Test
+    public void decomposedFilenameIsNotNormalized() {
+        PreparedRequest pr = new PreparedRequest();
+        pr.setUrl("http://pims:5000");
+        pr.addPathFragment("image");
+        pr.addPathFragment("upload-1/cafe\u0301.ndpi");   // e + combining acute (NFD)
+        pr.addPathFragment("info");
+
+        URI uri = pr.getURI();
+
+        // the bytes of the name on disk must survive: e%CC%81, not %C3%A9
+        assertThat(uri.getRawPath()).isEqualTo("/image/upload-1/cafe%CC%81.ndpi/info");
+        assertThat(uri.getRawPath()).doesNotContain("%C3%A9");
+        assertThat(uri.getPath()).isEqualTo("/image/upload-1/cafe\u0301.ndpi/info");   // still decomposed
+    }
 }

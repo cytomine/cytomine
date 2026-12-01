@@ -67,20 +67,26 @@ public class ImagePropertiesService {
             abstractImageRepository.save(image);
 
             if (deep) {
+                Integer samplePerPixel = image.getSamplePerPixel();
+                Integer apparentChannels = image.getApparentChannels();
+                if (samplePerPixel == null || samplePerPixel < 1 || apparentChannels == null) {
+                    log.warn("Cannot extract channel details for image {}: sample per pixel is unknown", image.getId());
+                    return;
+                }
                 List<Map<String, Object>> channels = (List<Map<String, Object>>) properties.getOrDefault(
                     "channels",
                     List.of()
                 );
-                for (int i = 0; i < image.getApparentChannels(); i += image.getSamplePerPixel()) {
+                for (int i = 0; i < apparentChannels; i += samplePerPixel) {
                     Map<String, Object> channel = channels.get(i);
-                    int index = Math.floorDiv((Integer) channel.get("index"), image.getSamplePerPixel());
+                    int index = Math.floorDiv((Integer) channel.get("index"), samplePerPixel);
                     String name = (String) channel.get("suggested_name");
                     String color = (String) channel.get("color");
-                    if (image.getSamplePerPixel() != 1) {
+                    if (samplePerPixel != 1) {
                         color = null;
 
                         List<String> parts = new ArrayList<>();
-                        for (int j = 0; j < image.getSamplePerPixel(); j++) {
+                        for (int j = 0; j < samplePerPixel; j++) {
                             parts.add((String) channels.get(i + j).get("suggested_name"));
                         }
                         name = parts.stream().distinct().collect(Collectors.joining("|"));

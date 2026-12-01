@@ -1,6 +1,7 @@
 package org.cytomine.common.repository.model.user.payload;
 
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
@@ -13,6 +14,6 @@ public record UpdateUser(Optional<String> email, Optional<String> name, Optional
                          String username) {
 
     public UpdateUser {
-        username = username == null ? null : username.toLowerCase(Locale.ROOT);
+        username = Objects.requireNonNull(username, "username is required").toLowerCase(Locale.ROOT);
     }
 }

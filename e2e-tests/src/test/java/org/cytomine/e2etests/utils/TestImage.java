@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum TestImage {
+    JPEG("images/flower.jpg", "jpg"),
     SVS("images/CMU-1-Small-Region.svs", "svs");
 
     private final String resourcePath;

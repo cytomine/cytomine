@@ -20,6 +20,11 @@ import jakarta.persistence.TupleElement;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.time.DateUtils;
+import org.cytomine.common.exceptions.AlreadyExistException;
+import org.cytomine.common.exceptions.ConstraintException;
+import org.cytomine.common.exceptions.CytomineMethodNotYetImplementedException;
+import org.cytomine.common.exceptions.ObjectNotFoundException;
+import org.cytomine.common.exceptions.WrongArgumentException;
 import org.cytomine.common.repository.http.OntologyHttpContract;
 import org.cytomine.common.repository.http.UserHttpContract;
 import org.cytomine.common.repository.http.UserRoleHttpContract;
@@ -47,17 +52,13 @@ import be.cytomine.domain.ontology.UserAnnotation;
 import be.cytomine.domain.project.Project;
 import be.cytomine.domain.project.ProjectDefaultLayer;
 import be.cytomine.domain.project.ProjectRepresentativeUser;
+import be.cytomine.domain.security.SecRole;
 import be.cytomine.domain.security.SecUserSecRole;
 import be.cytomine.domain.security.User;
 import be.cytomine.domain.social.LastConnection;
 import be.cytomine.domain.social.PersistentProjectConnection;
 import be.cytomine.dto.Account;
 import be.cytomine.dto.auth.AuthInformation;
-import be.cytomine.exceptions.AlreadyExistException;
-import be.cytomine.exceptions.ConstraintException;
-import be.cytomine.exceptions.CytomineMethodNotYetImplementedException;
-import be.cytomine.exceptions.ObjectNotFoundException;
-import be.cytomine.exceptions.WrongArgumentException;
 import be.cytomine.mapper.UserMapper;
 import be.cytomine.repository.command.CommandHistoryRepository;
 import be.cytomine.repository.command.CommandRepository;
@@ -819,7 +820,8 @@ public class UserService extends ModelService {
                 json.getJSONAttrBoolean("isDeveloper", false), json.getJSONAttrStr("language").toLowerCase(),
                 List.of(json.getJSONAttrStr("role").substring(5)));
 
-            accountService.createAccount(account);
+            String iamId = accountService.createAccount(account);
+            json.put("reference", iamId);
             CommandResponse response = executeCommand(new AddCommand(currentUser.id()), null, json);
 
             return response;
@@ -906,13 +908,9 @@ public class UserService extends ModelService {
             user.generateKeys();
             userRepository.save(user);
         }
-        SecUserSecRole secSecUserSecRole = new SecUserSecRole();
-        secSecUserSecRole.setSecUser(user);
-        secSecUserSecRole.setSecRole(secRoleRepository.getUser());
-
-        if (secSecUserSecRoleRepository.findBySecUserAndSecRole(secSecUserSecRole.getSecUser(),
-            secSecUserSecRole.getSecRole()).isEmpty()) {
-            secSecUserSecRoleRepository.save(secSecUserSecRole);
+        SecRole userRole = secRoleRepository.getUser();
+        if (secSecUserSecRoleRepository.findBySecUserAndSecRole(user, userRole).isEmpty()) {
+            secSecUserSecRoleRepository.insertUserRole(user.getId(), userRole.getId());
         }
 
         storageService.initUserStorage(domain.getId());

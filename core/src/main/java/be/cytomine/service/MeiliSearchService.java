@@ -20,6 +20,7 @@ import com.meilisearch.sdk.Client;
 import com.meilisearch.sdk.Index;
 import com.meilisearch.sdk.SearchRequest;
 import com.meilisearch.sdk.exceptions.MeilisearchException;
+import com.meilisearch.sdk.model.MatchingStrategy;
 import com.meilisearch.sdk.model.SearchResult;
 import com.meilisearch.sdk.model.SearchResultPaginated;
 import com.meilisearch.sdk.model.Searchable;
@@ -27,6 +28,7 @@ import com.meilisearch.sdk.model.TaskInfo;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.cytomine.common.exceptions.SearchException;
 import org.cytomine.common.repository.http.StorageHttpContract;
 import org.cytomine.common.repository.model.command.payload.response.StorageResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,7 +39,6 @@ import org.springframework.stereotype.Service;
 import be.cytomine.dto.meilisearch.MeiliSearchFacetsResponse;
 import be.cytomine.dto.meilisearch.MeiliSearchImageResponse;
 import be.cytomine.dto.meilisearch.SearchWindow;
-import be.cytomine.exceptions.SearchException;
 
 @Slf4j
 @Service
@@ -238,7 +239,8 @@ public class MeiliSearchService {
         String projectName,
         List<Long> storageIds
     ) {
-        SearchRequest searchRequest = new SearchRequest(query != null ? query : "");
+        SearchRequest searchRequest = new SearchRequest(query != null ? query : "")
+            .setMatchingStrategy(MatchingStrategy.ALL);
 
         List<String> allFilters = new ArrayList<>(filters);
         if (projectName != null && !projectName.isBlank()) {

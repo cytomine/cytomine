@@ -17,6 +17,9 @@ import org.springframework.security.authentication.event.AuthenticationSuccessEv
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
+import be.cytomine.domain.project.Project;
+import be.cytomine.domain.security.SecRole;
+import be.cytomine.domain.security.SecUserSecRole;
 import be.cytomine.domain.security.User;
 import be.cytomine.mapper.UserMapper;
 import be.cytomine.service.CurrentRoleService;
@@ -156,6 +159,44 @@ public class AuthenticationSuccessListener implements ApplicationListener<Authen
                 currentRoleService.activeAdminSession(userResponse, jwtAuthenticationToken);
             }
         }
+    }
+
+    @Transactional
+    protected void updateProjectsMembership(User user) {
+        if (!iamProjectMembershipService.isExternal(user.getUsername())) {
+            return; // do nothing if user is local
+        }
+
+        List<Project> permittedUserProjects = projectRepository.findByNameIn(
+            iamProjectMembershipService.findProjects(user.getUsername()));
+        List<Project> actualUserProjects = projectRepository.findAllProjectForUser(user.getUsername());
+
+        List<Project> projectsToAdd =
+            permittedUserProjects.stream().filter(p -> !actualUserProjects.contains(p)).toList();
+        for (Project project : projectsToAdd) {
+            projectMemberService.addUserToProjectWithAdmin(user.getUsername(), project, false);
+        }
+
+        List<Project> projectsToRemove =
+            actualUserProjects.stream().filter(p -> !permittedUserProjects.contains(p)).toList();
+
+        for (Project project : projectsToRemove) {
+            projectMemberService.deleteUserFromProjectWithAdmin(user, project, false);
+        }
+    }
+
+    @Transactional
+    protected void setCumulativeRole(Set<String> rolesFromAuthentication, User user) {
+
+        SecRole role;
+        if (rolesFromAuthentication.contains(ROLE_ADMIN.toString())) {
+            role = secRoleRepository.getByAuthority(ROLE_ADMIN.toString());
+        } else if (rolesFromAuthentication.contains(ROLE_USER.toString())) {
+            role = secRoleRepository.getByAuthority(ROLE_USER.toString());
+        } else {
+            role = secRoleRepository.getByAuthority(ROLE_GUEST.toString());
+        }
+        secSecUserSecRoleRepository.insertUserRole(user.getId(), role.getId());
     }
 
     @Override

@@ -8,7 +8,6 @@ on:
         required: true
       REGISTRY_TOKEN:
         required: true
-
 permissions: {}
 
 jobs:
@@ -157,6 +156,7 @@ jobs:
             --set images.redis=registry.cytomine.org/docker/library/redis:7 \
             --set images.registry=registry.cytomine.org/docker/library/registry:2.8.3 \
             --set images.repository=registry.cytomine.org/cytomine/repository:${{ env.DEPLOYMENT_NAME }} \
+            --set images.authorization_api=registry.cytomine.org/cytomine/authorization-api:${{ env.DEPLOYMENT_NAME }} \
             --set images.sam=registry.cytomine.org/cytomine/sam:${{ env.DEPLOYMENT_NAME }} \
             --set images.selenium=registry.cytomine.org/docker/selenium/standalone-firefox \
             --set images.tasks_runner_image=registry.cytomine.org/cytomine/app-engine-tasks-runner:${{ env.DEPLOYMENT_NAME }} \
@@ -195,7 +195,8 @@ jobs:
 
       - name: Logs pims import job
         if: failure()
-        run: kubectl --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} logs job/pims-import-ci --all-containers=true
+        run: kubectl --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} logs job/pims-import-ci
+          --all-containers=true
 
       - name: Run helm tests
         run: |
@@ -208,15 +209,28 @@ jobs:
         run: kubectl get events --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} --sort-by='.lastTimestamp'
 
       - name: Logs e2e tests results - e2e-tests pod
-        if: always()
-        run: kubectl --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} logs e2e-tests -c e2e-tests
+        if: failure()
+        run: kubectl --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} logs e2e-tests
+          -c e2e-tests
 
       - name: Logs e2e tests results - selenium pod
-        if: always()
-        run: kubectl --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} logs e2e-tests -c selenium
+        if: failure()
+        run: kubectl --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} logs e2e-tests
+          -c selenium
+
+      - name: Logs platform services
+        if: failure()
+        run: |
+          mkdir -p ./test-results/service-logs
+          for app in core iam repository web-ui; do
+            echo "::group::$app logs"
+            kubectl --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} logs deployment/$app --all-containers --timestamps \
+              | tee ./test-results/service-logs/$app.log || true
+            echo "::endgroup::"
+          done
 
       - name: Export test results
-        if: always()
+        if: failure()
         run: |
           kubectl --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} delete pod e2e-tests --wait=true --timeout=60s
           kubectl --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} apply -f .github/workflows/tests/export-pod.yaml
@@ -225,7 +239,7 @@ jobs:
           kubectl --namespace=cytomine-${{ env.DEPLOYMENT_NAME }} cp export-test-results:/reports/e2e-tests/build/reports ./test-results/build/ -c exporter
 
       - name: Upload helm test results
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: helm-test-results

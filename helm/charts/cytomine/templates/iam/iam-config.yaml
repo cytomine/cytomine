@@ -9,6 +9,8 @@ data:
   KC_HEALTH_ENABLED: "true"
   KC_HTTP_MANAGEMENT_PORT: "9000"
   KC_HTTP_MANAGEMENT_ENABLE: "true"
+  KC_HTTP_MANAGEMENT_RELATIVE_PATH: "/"
+  KC_HTTP_MANAGEMENT_HEALTH_ENABLED: "true"
   KC_HTTP_ENABLED: "true"
   KC_HTTP_PORT: "{{ .Values.iam.port }}"
   KC_HOSTNAME_STRICT: "false"
@@ -18,4 +20,4 @@ data:
   KC_DB_URL_DATABASE: iam
   KC_DB_URL_HOST: postgres-iam.{{ .Release.Namespace }}.svc.cluster.local
   KC_DB_URL_PORT: "5432"
-  KC_HOSTNAME: "{{ .Values.global.domainName }}"
+  KC_HOSTNAME: "https://{{ .Values.global.domainName }}/iam"

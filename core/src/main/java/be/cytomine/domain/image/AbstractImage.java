@@ -165,11 +165,11 @@ public class AbstractImage extends CytomineDomain {
         return abstractImage;
     }
 
-    public Integer getApparentChannels() {
+    public Optional<Integer> getApparentChannels() {
         if (channels == null || samplePerPixel == null) {
-            return null;
+            return Optional.empty();
         }
-        return channels * samplePerPixel;
+        return Optional.of(channels * samplePerPixel);
     }
 
     public boolean isVirtual() {

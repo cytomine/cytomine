@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import jakarta.transaction.Transactional;
@@ -68,8 +69,8 @@ public class ImagePropertiesService {
 
             if (deep) {
                 Integer samplePerPixel = image.getSamplePerPixel();
-                Integer apparentChannels = image.getApparentChannels();
-                if (samplePerPixel == null || samplePerPixel < 1 || apparentChannels == null) {
+                Optional<Integer> apparentChannels = image.getApparentChannels();
+                if (samplePerPixel == null || samplePerPixel < 1 || apparentChannels.isEmpty()) {
                     log.warn("Cannot extract channel details for image {}: sample per pixel is unknown", image.getId());
                     return;
                 }
@@ -77,7 +78,8 @@ public class ImagePropertiesService {
                     "channels",
                     List.of()
                 );
-                for (int i = 0; i < apparentChannels; i += samplePerPixel) {
+                int nbApparentChannels = apparentChannels.get();
+                for (int i = 0; i < nbApparentChannels; i += samplePerPixel) {
                     Map<String, Object> channel = channels.get(i);
                     int index = Math.floorDiv((Integer) channel.get("index"), samplePerPixel);
                     String name = (String) channel.get("suggested_name");

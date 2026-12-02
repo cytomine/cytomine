@@ -393,7 +393,7 @@ public class AbstractImageServiceTests {
         AbstractImage abstractImage = builder.givenAnAbstractImage();
         abstractImage.setSamplePerPixel(null);
 
-        assertThat(abstractImage.getApparentChannels()).isNull();
+        assertThat(abstractImage.getApparentChannels()).isEmpty();
 
         ImageInstance imageInstance = builder.givenAnImageInstance(abstractImage, builder.givenAProject());
         JsonObject jsonObject = imageInstance.toJsonObject(urlApi);

@@ -150,5 +150,6 @@
              relativeToChangelogFile="false"/>
 
     <include file="/config/liquibase/changelog/2026-10-13-project-join-token.sql"
+    <include file="/config/liquibase/changelog/2026-12-01-sample-per-pixel-default.sql"
              relativeToChangelogFile="false"/>
 </databaseChangeLog>

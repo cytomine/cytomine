@@ -172,7 +172,9 @@ public class CytomineSteps {
 
         Path tempDir = Files.createTempDirectory("selenium-upload");
         Path copiedFile = tempDir.resolve(imageName);
-        try (var in = getClass().getClassLoader().getResourceAsStream(resourcePath)) {
+        try (var in = resourcePath.startsWith("/")
+            ? Files.newInputStream(Path.of(resourcePath))
+            : getClass().getClassLoader().getResourceAsStream(resourcePath)) {
             Files.copy(in, copiedFile);
         }
         maybeProjectName.ifPresent(projectName -> selectProject(wait, projectName));

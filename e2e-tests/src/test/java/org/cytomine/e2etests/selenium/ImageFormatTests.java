@@ -99,9 +99,13 @@ public class ImageFormatTests {
         uploadImageAndCheckFormat(TestImage.BMP);
     }
 
-    @Test
     void uploadImageAndCheckFormatJPEG() {
         uploadImageAndCheckFormat(TestImage.JPEG);
+    }
+
+    @Test
+    void uploadImageAndCheckFormatPlanarTIFF() {
+        uploadImageAndCheckFormat(TestImage.PLANAR_TIFF);
     }
 
     @Test

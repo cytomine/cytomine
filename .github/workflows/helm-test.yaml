@@ -37,6 +37,34 @@ jobs:
       - name: Set up chart-testing
         uses: helm/chart-testing-action@v2.9.0
 
+      - name: Set up ORAS
+        uses: oras-project/setup-oras@v2
+        with:
+          version: 1.4.0
+
+      - name: Cache test fixtures
+        id: cache-test-fixtures
+        uses: actions/cache@v4
+        with:
+          path: ./test-fixtures
+          key: test-fixtures-v1
+
+      - name: Pull test images from registry
+        if: steps.cache-test-fixtures.outputs.cache-hit != 'true'
+        run: |
+          IMAGES="
+          tiff:v1
+          "
+
+          oras login registry.cytomine.org -u ${{ secrets.REGISTRY_USERNAME }} -p ${{ secrets.REGISTRY_TOKEN }}
+
+          mkdir -p ./test-fixtures
+          for image in $IMAGES; do
+            oras pull "registry.cytomine.org/test-images/$image" -o ./test-fixtures
+          done
+
+          oras logout registry.cytomine.org
+
       - name: Define deployment name
         run: echo "DEPLOYMENT_NAME=${GITHUB_SHA:0:7}" >> $GITHUB_ENV
 
@@ -126,6 +154,29 @@ jobs:
           kubectl cp e2e-tests/src/test/resources/wsi/1.2.826.0.1.3680043.8.498.48407760015771729984593744789552618416.dcm $NS/$POD:/tmp/images/wsi/1.2.826.0.1.3680043.8.498.48407760015771729984593744789552618416.dcm -c wait-for-image
           kubectl cp e2e-tests/src/test/resources/wsi/1.2.826.0.1.3680043.8.498.68297860750526126870974958290035028993.dcm $NS/$POD:/tmp/images/wsi/1.2.826.0.1.3680043.8.498.68297860750526126870974958290035028993.dcm -c wait-for-image
           kubectl -n $NS wait --for=condition=complete job/test-dataset-loader --timeout=120s
+
+      - name: Populate e2e fixtures PVC with planar TIFF image
+        run: |
+          NS=cytomine-${{ env.DEPLOYMENT_NAME }}
+
+          kubectl -n $NS apply -f .github/workflows/tests/e2e-fixtures-pvc.yaml
+          kubectl -n $NS apply -f .github/workflows/tests/e2e-fixtures-job.yaml
+
+          until kubectl -n $NS get pod -l job-name=e2e-fixtures-loader -o jsonpath='{.items[0].metadata.name}' 2>/dev/null | grep -q .; do
+            echo "Waiting for pod to be created..."
+            sleep 2
+          done
+
+          POD=$(kubectl -n $NS get pod -l job-name=e2e-fixtures-loader -o jsonpath='{.items[0].metadata.name}')
+
+          until kubectl -n $NS get pod $POD -o jsonpath='{.status.initContainerStatuses[0].state.running.startedAt}' 2>/dev/null | grep -q .; do
+            echo "Waiting for init container to be running..."
+            sleep 2
+          done
+
+          kubectl cp ./test-fixtures $NS/$POD:/staging -c wait-for-fixtures
+          kubectl -n $NS exec $POD -c wait-for-fixtures -- touch /staging/.ready
+          kubectl -n $NS wait --for=condition=complete job/e2e-fixtures-loader --timeout=120s
 
       - name: Install chart
         run: |

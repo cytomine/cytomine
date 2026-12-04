@@ -100,6 +100,11 @@ public class ImageFormatTests {
     }
 
     @Test
+    void uploadImageAndCheckFormatPlanarTIFF() {
+        uploadImageAndCheckFormat(TestImage.PLANAR_TIFF);
+    }
+
+    @Test
     void uploadImageAndCheckFormatSVS() {
         uploadImageAndCheckFormat(TestImage.SVS);
     }

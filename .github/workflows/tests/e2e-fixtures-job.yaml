@@ -1,0 +1,60 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: e2e-fixtures-loader
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 20000
+        runAsGroup: 20000
+        fsGroup: 20000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-fixtures
+          image: registry.cytomine.org/docker/library/alpine:3.18
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for fixtures to be copied..."
+              until [ -f /staging/.ready ]; do sleep 2; done
+              echo "Fixtures found!"
+          volumeMounts:
+            - mountPath: /staging
+              name: fixtures-staging
+      containers:
+        - name: loader
+          image: registry.cytomine.org/docker/library/alpine:3.18
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          command:
+            - sh
+            - -c
+            - |
+              rm -f /staging/.ready
+              cp -r /staging/test-fixtures/. /fixtures/
+          volumeMounts:
+            - mountPath: /fixtures
+              name: fixtures-pvc
+            - mountPath: /staging
+              name: fixtures-staging
+      volumes:
+        - name: fixtures-pvc
+          persistentVolumeClaim:
+            claimName: e2e-fixtures-pvc
+        - name: fixtures-staging
+          emptyDir: {}

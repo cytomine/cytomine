@@ -59,9 +59,9 @@ public class ImagePropertiesService {
 
             Map<String, Object> instrument = ((Map<String, Object>) properties.getOrDefault("instrument", Map.of()));
             Map<String, Object> objective = ((Map<String, Object>) instrument.getOrDefault("objective", Map.of()));
-            Integer nominalMagnification = (Integer) objective.get("nominal_magnification");
+            Number nominalMagnification = (Number) objective.get("nominal_magnification");
 
-            image.setMagnification(nominalMagnification);
+            image.setMagnification(nominalMagnification == null ? null : nominalMagnification.intValue());
             image.setBitPerSample(imagePropertiesObject.getJSONAttrInteger("bits", 8));
             image.setTileSize(256);  // [PIMS] At this stage, we only support normalized-tiles.
 
@@ -81,7 +81,8 @@ public class ImagePropertiesService {
                 int nbApparentChannels = apparentChannels.get();
                 for (int i = 0; i < nbApparentChannels; i += samplePerPixel) {
                     Map<String, Object> channel = channels.get(i);
-                    int index = Math.floorDiv((Integer) channel.get("index"), samplePerPixel);
+                    Number channelIndex = (Number) channel.get("index");
+                    int index = Math.floorDiv(channelIndex.intValue(), image.getSamplePerPixel());
                     String name = (String) channel.get("suggested_name");
                     String color = (String) channel.get("color");
                     if (samplePerPixel != 1) {

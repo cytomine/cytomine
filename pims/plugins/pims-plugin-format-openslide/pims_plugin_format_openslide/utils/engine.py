@@ -98,7 +98,7 @@ class OpenslideVipsReader(VipsReader):
                 ).flatten()
                 return self._extract_channels(im, c)
 
-        return super().read_thumb(out_width, out_height, **other)
+        return super().read_thumb(out_width, out_height, c=c, **other)
 
     def read_window(
         self, region, out_width, out_height,

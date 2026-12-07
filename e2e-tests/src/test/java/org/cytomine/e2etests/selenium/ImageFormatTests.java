@@ -100,6 +100,11 @@ public class ImageFormatTests {
     }
 
     @Test
+    void uploadImageAndCheckFormatJPEG() {
+        uploadImageAndCheckFormat(TestImage.JPEG);
+    }
+
+    @Test
     void uploadImageAndCheckFormatSVS() {
         uploadImageAndCheckFormat(TestImage.SVS);
     }

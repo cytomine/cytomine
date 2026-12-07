@@ -115,7 +115,9 @@ public class ImageInstance extends CytomineDomain {
         );
         returnArray.put(
             "extrinsicChannels",
-            Optional.ofNullable(imageInstance.getBaseImage()).map(AbstractImage::getApparentChannels).orElse(null)
+            Optional.ofNullable(imageInstance.getBaseImage())
+                .flatMap(AbstractImage::getApparentChannels)
+                .orElse(null)
         );
 
         returnArray.put("physicalSizeX", imageInstance.getPhysicalSizeX());

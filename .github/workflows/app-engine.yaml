@@ -47,7 +47,7 @@ jobs:
           --all-errors
 
   validate-openapi:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     container:
       image: registry.cytomine.org/docker/redocly/cli:1.10.6
       # https://stackoverflow.com/a/68761652

@@ -14,7 +14,9 @@ import java.util.UUID;
 import lombok.SneakyThrows;
 import org.cytomine.e2etests.utils.ReportType;
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebElement;
 import org.openqa.selenium.interactions.Actions;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.Select;
@@ -89,19 +91,6 @@ public class CytomineSteps {
         );
     }
 
-    public String createOntology(Wait<WebDriver> wait, WebDriver driver, URL cytomineUrl, String ontologyName) {
-        webDriverUtils.goTo(wait, cytomineUrl.toString());
-        webDriverUtils.xpathClick(wait, "//a[@href='/ontology']");
-        webDriverUtils.clickButtonByText(wait, "New ontology");
-        webDriverUtils.bySendKeys(wait, By.name("name"), ontologyName);
-        webDriverUtils.clickButtonByText(wait, "Save");
-        webDriverUtils.byIsDisplayed(
-            wait,
-            By.xpath("//p[contains(@class, 'panel-heading') and contains(text(), '" + ontologyName + "')]")
-        );
-        return driver.getCurrentUrl();
-    }
-
     public void deleteOntology(Wait<WebDriver> wait, String ontologyURL) {
         webDriverUtils.goTo(wait, ontologyURL);
         webDriverUtils.clickButtonByText(wait, "Delete");
@@ -149,12 +138,41 @@ public class CytomineSteps {
 
     @SneakyThrows
     public void addImage(Wait<WebDriver> wait, URL cytomineUrl, String imageName, Optional<String> maybeProjectName) {
+        uploadImageToStorage(wait, cytomineUrl, "cat.png", imageName, maybeProjectName);
+        waitForUploadSuccess(wait, imageName);
+        webDriverUtils.byIsDisplayed(wait, By.xpath("//button[contains(text(), 'Hide successful uploads')]"));
+        webDriverUtils.clickButtonByText(wait, "Hide successful uploads");
+    }
+
+    @SneakyThrows
+    public void addImageFromResource(
+        Wait<WebDriver> wait,
+        WebDriver driver,
+        URL cytomineUrl,
+        String resourcePath,
+        String imageName,
+        Optional<String> maybeProjectName
+    ) {
+        uploadImageToStorage(wait, cytomineUrl, resourcePath, imageName, maybeProjectName);
+        // Some image formats need more time to be converted by PIMS
+        Wait<WebDriver> conversionWait = new WebDriverWait(driver, Duration.ofSeconds(300));
+        waitForUploadSuccess(conversionWait, imageName);
+    }
+
+    @SneakyThrows
+    private void uploadImageToStorage(
+        Wait<WebDriver> wait,
+        URL cytomineUrl,
+        String resourcePath,
+        String imageName,
+        Optional<String> maybeProjectName
+    ) {
         webDriverUtils.goTo(wait, cytomineUrl.toString() + "/storage");
         webDriverUtils.byIsDisplayed(wait, By.xpath("//a[contains(., 'Add files')]"));
 
         Path tempDir = Files.createTempDirectory("selenium-upload");
         Path copiedFile = tempDir.resolve(imageName);
-        try (var in = getClass().getClassLoader().getResourceAsStream("cat.png")) {
+        try (var in = getClass().getClassLoader().getResourceAsStream(resourcePath)) {
             Files.copy(in, copiedFile);
         }
         maybeProjectName.ifPresent(projectName -> selectProject(wait, projectName));
@@ -162,10 +180,18 @@ public class CytomineSteps {
         webDriverUtils.bySendKeysWait(wait, By.cssSelector("input[type='file']"), copiedFile.toString(), false);
         webDriverUtils.byIsDisplayed(wait, By.xpath("//button[contains(text(), 'Start upload') and not(@disabled)]"));
         webDriverUtils.clickButtonByText(wait, "Start upload");
+        webDriverUtils.bySendKeys(
+            wait,
+            By.cssSelector("div.search-uploaded-file input[placeholder='Search']"),
+            imageName
+        );
         webDriverUtils.byIsDisplayed(
             wait,
             By.xpath("//div[contains(@class,'uploaded-files-list')]//*[contains(text(),'" + imageName + "')]")
         );
+    }
+
+    private void waitForUploadSuccess(Wait<WebDriver> wait, String imageName) {
         webDriverUtils.byIsDisplayed(
             wait,
             By.xpath(
@@ -173,8 +199,28 @@ public class CytomineSteps {
                     + "//td[@data-label='Status']//span[@data-status='success']"
             )
         );
-        webDriverUtils.byIsDisplayed(wait, By.xpath("//button[contains(text(), 'Hide successful uploads')]"));
-        webDriverUtils.clickButtonByText(wait, "Hide successful uploads");
+    }
+
+    public void verifyImageThumbnail(Wait<WebDriver> wait, String projectUrl, String imageName) {
+        webDriverUtils.goTo(wait, projectUrl.replace("configuration", "images"));
+        By thumbnail = By.xpath(
+            "//tr[.//span[contains(text(), '" + imageName + "')]]//img[contains(@class, 'image-thumbnail')]"
+        );
+        webDriverUtils.byIsDisplayed(wait, thumbnail);
+        wait.until(d -> {
+            try {
+                WebElement image = d.findElement(thumbnail);
+                Object loaded = ((JavascriptExecutor) d).executeScript(
+                    "return arguments[0].complete && arguments[0].naturalWidth > 0;", image);
+                return Boolean.TRUE.equals(loaded);
+            } catch (Exception e) {
+                return false;
+            }
+        });
+    }
+
+    public void verifyImageViewerCanvas(Wait<WebDriver> wait) {
+        webDriverUtils.waitForCanvasReady(wait, By.cssSelector(".ol-viewport canvas"));
     }
 
     private void selectProject(Wait<WebDriver> wait, String projectName) {
@@ -208,6 +254,11 @@ public class CytomineSteps {
     public void deleteImage(Wait<WebDriver> wait, URL cytomineUrl, String imageName) {
         webDriverUtils.goTo(wait, cytomineUrl.toString() + "/storage");
         webDriverUtils.waitLoading(wait);
+        webDriverUtils.bySendKeys(
+            wait,
+            By.cssSelector("div.search-uploaded-file input[placeholder='Search']"),
+            imageName
+        );
         webDriverUtils.byIsDisplayed(
             wait,
             By.xpath("//div[contains(@class,'uploaded-files-list')]//span[@data-filename='" + imageName + "']")
@@ -247,7 +298,7 @@ public class CytomineSteps {
         String icon = descending
             ? "//span[contains(@class,'icon') and contains(@class,'is-desc')]"
             : "//span[contains(@class,'icon') and not(contains(@class,'is-desc'))"
-              + " and not(contains(@class,'is-invisible'))]";
+                + " and not(contains(@class,'is-invisible'))]";
         webDriverUtils.byIsDisplayed(wait, By.xpath(header + "[contains(@class,'is-current-sort')]" + icon));
 
         webDriverUtils.waitUntilByEmpty(wait, By.cssSelector(".uploaded-files-list .message.is-danger"));
@@ -700,6 +751,67 @@ public class CytomineSteps {
         wait.until(ExpectedConditions.invisibilityOfElementLocated(By.name("firstname")));
     }
 
+    public void verifyConnectAsVisible(
+        Wait<WebDriver> wait,
+        URL cytomineUrl,
+        String username,
+        String lastname,
+        boolean expected
+    ) {
+        goToAdminUsers(wait, cytomineUrl, lastname);
+        webDriverUtils.byIsDisplayed(wait, By.xpath("//td[normalize-space(text())='" + username + "']"));
+        By connectAs = By.cssSelector("button[data-testid='connect-as-" + username + "']");
+        if (expected) {
+            webDriverUtils.byIsDisplayed(wait, connectAs);
+        } else {
+            webDriverUtils.waitUntilByEmpty(wait, connectAs);
+        }
+    }
+
+    public void connectAs(Wait<WebDriver> wait, URL cytomineUrl, String username, String lastname) {
+        goToAdminUsers(wait, cytomineUrl, lastname);
+        webDriverUtils.byClick(wait, By.cssSelector("button[data-testid='connect-as-" + username + "']"));
+        webDriverUtils.byIsDisplayed(wait, By.cssSelector(".modal-card-foot button.is-warning"));
+        webDriverUtils.byClick(wait, By.cssSelector(".modal-card-foot button.is-warning"));
+        verifyActingAs(wait, username);
+    }
+
+    public void verifyActingAs(Wait<WebDriver> wait, String username) {
+        By banner = By.cssSelector("[data-testid='acting-as-banner']");
+        webDriverUtils.byIsDisplayed(wait, banner);
+        wait.until(d -> d.findElement(banner).getText().contains(username));
+        webDriverUtils.byIsDisplayed(wait, By.cssSelector("[data-testid='acting-as-exit']"));
+    }
+
+    public void verifyAdminMenuVisible(Wait<WebDriver> wait, boolean expected) {
+        By adminMenu = By.cssSelector("[data-testid='admin-menu']");
+        if (expected) {
+            webDriverUtils.byIsDisplayed(wait, adminMenu);
+        } else {
+            webDriverUtils.waitUntilByEmpty(wait, adminMenu);
+        }
+    }
+
+    public void exitActingAs(Wait<WebDriver> wait) {
+        webDriverUtils.byClick(wait, By.cssSelector("[data-testid='acting-as-exit']"));
+        webDriverUtils.waitUntilByEmpty(wait, By.cssSelector("[data-testid='acting-as-banner']"));
+    }
+
+    public void exitActingAsIfNeeded(Wait<WebDriver> wait) {
+        if (!wait.until(d -> d.findElements(By.cssSelector("[data-testid='acting-as-exit']"))).isEmpty()) {
+            exitActingAs(wait);
+        }
+    }
+
+    private void goToAdminUsers(Wait<WebDriver> wait, URL cytomineUrl, String search) {
+        webDriverUtils.goTo(wait, cytomineUrl.toString() + "/admin?tab=users");
+        By searchInput = By.cssSelector(".content-wrapper input[type='search']");
+        webDriverUtils.byIsDisplayed(wait, searchInput);
+        webDriverUtils.byClear(wait, searchInput);
+        webDriverUtils.bySendKeys(wait, searchInput, search);
+        webDriverUtils.byIsDisplayed(wait, By.xpath("//button[contains(text(), 'New user')]"));
+    }
+
     public void deleteUser(
         Wait<WebDriver> wait,
         URL cytomineUrl,
@@ -776,7 +888,7 @@ public class CytomineSteps {
         String icon = descending
             ? "//span[contains(@class,'icon') and contains(@class,'is-desc')]"
             : "//span[contains(@class,'icon') and not(contains(@class,'is-desc'))"
-              + " and not(contains(@class,'is-invisible'))]";
+                + " and not(contains(@class,'is-invisible'))]";
         webDriverUtils.byIsDisplayed(wait, By.xpath(header + "[contains(@class,'is-current-sort')]" + icon));
 
         verifyTagsRelativeOrder(wait, expectedBefore, expectedAfter);
@@ -1016,7 +1128,7 @@ public class CytomineSteps {
             wait,
             "//footer[contains(@class, 'modal-card-foot')]//button[normalize-space()='Add']"
         );
-        webDriverUtils.waitUntilByEmpty(
+        webDriverUtils.byIsDisplayed(
             wait,
             By.xpath("//div[contains(., 'The selected tags were correctly associated')]")
         );

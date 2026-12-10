@@ -14,11 +14,11 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
+import org.cytomine.common.exceptions.WrongArgumentException;
 
 import be.cytomine.domain.CytomineDomain;
 import be.cytomine.domain.project.Project;
 import be.cytomine.domain.security.User;
-import be.cytomine.exceptions.WrongArgumentException;
 import be.cytomine.service.UrlApi;
 import be.cytomine.utils.JsonObject;
 
@@ -115,7 +115,9 @@ public class ImageInstance extends CytomineDomain {
         );
         returnArray.put(
             "extrinsicChannels",
-            Optional.ofNullable(imageInstance.getBaseImage()).map(AbstractImage::getApparentChannels).orElse(null)
+            Optional.ofNullable(imageInstance.getBaseImage())
+                .flatMap(AbstractImage::getApparentChannels)
+                .orElse(null)
         );
 
         returnArray.put("physicalSizeX", imageInstance.getPhysicalSizeX());

@@ -205,7 +205,6 @@ export default {
         this.internalUser.password = password;
       }
       this.internalUser.name = `${profile.firstname} ${profile.lastname}`;
-      this.internalUser.reference = crypto.randomUUID();
       this.internalUser.role = this.selectedRole;
       try {
         await this.internalUser.save();

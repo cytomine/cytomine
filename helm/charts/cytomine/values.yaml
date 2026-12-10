@@ -87,6 +87,7 @@ images:
   cbir: cytomine/cbir:latest
   pims_import: cytomine/python-client:latest
   repository: cytomine/repository:latest
+  authorization_api: cytomine/authorization-api:latest
   tasks_runner_image: cytomine/app-engine-tasks-runner:latest
 
   #
@@ -122,15 +123,26 @@ postgresql:
   resources:
     requests:
       memory: 512Mi
-      cpu: 50m
+      cpu: 100m
       ephemeral-storage: 1Gi
     limits:
-      memory: 512Mi
-      cpu: 200m
+      memory: 1024Mi
+      cpu: 400m
       ephemeral-storage: 1Gi
   storageClassName:
 
 # MongoDB - Secondary database.Stores activity data
+# To upgrade mongoDB:
+# Upgrade the helm multiple times, start from 5.0 probably, and go up, one by one, to the desired state.
+# You need to run all of them.
+# mongo:5.0-focal
+# mongo:6.0-focal
+# mongo:7
+# mongo:8.0
+# mongo:8.2
+# mongo:8.3
+# mongo:9 -> current max version.
+
 mongodb:
   deploy: true
   port: 27017
@@ -139,12 +151,12 @@ mongodb:
   database: cytomine
   resources:
     requests:
-      memory: 256Mi
-      cpu: 50m
+      memory: 512Mi
+      cpu: 100m
       ephemeral-storage: 1Gi
     limits:
-      memory: 1Gi
-      cpu: 200m
+      memory: 1024Mi
+      cpu: 400m
       ephemeral-storage: 1Gi
   storageClassName:
 
@@ -176,7 +188,7 @@ core:
   # Comma-separated suffixes identifying external (LS-AAI) users whose project
   # memberships are provisioned from IAM, e.g. "@lifescience-ri.eu".
   # Empty by default: no user is considered external unless a deployment sets it.
-  external_username_suffixes: ""
+  external_username_suffixes: ''
   resources:
     requests:
       memory: 2Gi
@@ -309,6 +321,20 @@ repository:
       cpu: 1000m
       ephemeral-storage: 512Mi
 
+# Authorization API - Permissions microservice
+authorization_api:
+  port: 8083
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 500m
+      ephemeral-storage: 256Mi
+    limits:
+      memory: 1Gi
+      cpu: 1000m
+      ephemeral-storage: 512Mi
+  cytomine_permissions.yaml:
+
 #
 # Kubernetes things
 #
@@ -340,4 +366,4 @@ test:
   ingressIP:
   # Number of e2e tests (used for SE_DRAIN_AFTER_SESSION_COUNT)
   # This is automatically set by CI from counting @Test annotations
-  e2eTestCount: 32
+  e2eTestCount: 35

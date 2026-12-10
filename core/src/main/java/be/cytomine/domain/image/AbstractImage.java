@@ -13,10 +13,10 @@ import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Min;
 import lombok.Getter;
 import lombok.Setter;
+import org.cytomine.common.exceptions.WrongArgumentException;
 
 import be.cytomine.domain.CytomineDomain;
 import be.cytomine.domain.security.User;
-import be.cytomine.exceptions.WrongArgumentException;
 import be.cytomine.service.UrlApi;
 import be.cytomine.utils.JsonObject;
 
@@ -48,9 +48,9 @@ public class AbstractImage extends CytomineDomain {
     private Integer extrinsicChannels;  // [PIMS] True number of (color) channels (RGB image = 3 extrinsic channels)
     // TODO: in a new API, should be renamed to "channels"
 
-    private Integer samplePerPixel = 8;
+    private Integer samplePerPixel;
 
-    private Integer bitPerSample;
+    private Integer bitPerSample = 8;
 
     @Column(name = "physical_size_x")
     private Double physicalSizeX;
@@ -148,7 +148,7 @@ public class AbstractImage extends CytomineDomain {
         abstractImage.duration = json.getJSONAttrInteger("duration", 1);
         abstractImage.channels = json.getJSONAttrInteger("channels", 1);
 
-        abstractImage.samplePerPixel = json.getJSONAttrInteger("samplePerPixel", 1);
+        abstractImage.samplePerPixel = json.getJSONAttrInteger("samplePerPixel", null);
         abstractImage.bitPerSample = json.getJSONAttrInteger("bitPerSample", 8);
 
         abstractImage.physicalSizeX = json.getJSONAttrDouble("physicalSizeX", null);
@@ -165,8 +165,11 @@ public class AbstractImage extends CytomineDomain {
         return abstractImage;
     }
 
-    public int getApparentChannels() {
-        return channels * samplePerPixel;
+    public Optional<Integer> getApparentChannels() {
+        if (channels == null || samplePerPixel == null) {
+            return Optional.empty();
+        }
+        return Optional.of(channels * samplePerPixel);
     }
 
     public boolean isVirtual() {

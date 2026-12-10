@@ -7,6 +7,7 @@ import java.util.Optional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
+import org.cytomine.common.beans.authorization.verifier.AuthorizationVerifier;
 import org.cytomine.common.repository.model.command.payload.request.UploadedFileCommandPayload;
 import org.cytomine.common.repository.model.command.payload.response.UploadedFileResponse;
 import org.cytomine.common.repository.model.command.request.CreateCommandRequest;
@@ -42,6 +43,7 @@ public class UploadedFileCommandService
     private final CommandV2Repository commandV2Repository;
     private final UploadedFileMapper uploadedFileMapper;
     private final UploadedFileRepository uploadedFileRepository;
+    private final AuthorizationVerifier authorizationVerifier;
     @Setter
     private ApplyCommandService applyCommandService;
 
@@ -141,9 +143,10 @@ public class UploadedFileCommandService
         return aclService.canDeleteStorage(userId, aclId);
     }
 
-    public Page<UploadedFileResponse> getAll(long userId, List<Long> uploadedFileIds, Pageable pageable) {
+    public Page<UploadedFileResponse> getAll(long userId, List<Long> uploadedFileIds, String originalFilename,
+        Pageable pageable) {
         List<Long> storageIds = aclService.getAccessibleStorageIds(userId);
-        return uploadedFileRepository.search(storageIds, uploadedFileIds, pageable)
+        return uploadedFileRepository.search(storageIds, uploadedFileIds, originalFilename, pageable)
             .map(uploadedFileMapper::mapToUploadedFileResponse);
     }
 }

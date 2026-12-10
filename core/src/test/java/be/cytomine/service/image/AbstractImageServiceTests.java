@@ -8,6 +8,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import org.assertj.core.api.AssertionsForClassTypes;
 import org.cytomine.common.PostGisTestConfiguration;
+import org.cytomine.common.exceptions.ForbiddenException;
+import org.cytomine.common.exceptions.WrongArgumentException;
 import org.cytomine.common.repository.model.command.payload.response.UserResponse;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -17,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import be.cytomine.BasicInstanceBuilder;
@@ -30,8 +33,6 @@ import be.cytomine.domain.image.UploadedFile;
 import be.cytomine.domain.image.server.Storage;
 import be.cytomine.domain.meta.AttachedFile;
 import be.cytomine.domain.project.Project;
-import be.cytomine.exceptions.ForbiddenException;
-import be.cytomine.exceptions.WrongArgumentException;
 import be.cytomine.repository.image.UploadedFileRepository;
 import be.cytomine.service.CommandService;
 import be.cytomine.service.UrlApi;
@@ -73,6 +74,10 @@ public class AbstractImageServiceTests {
 
     @Autowired
     ImageInstanceService imageInstanceService;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
     @Autowired
     private UrlApi urlApi;
 
@@ -381,6 +386,31 @@ public class AbstractImageServiceTests {
 
         assertThat(abstractImage.getPhysicalSizeX()).isEqualTo(6);
         assertThat(abstractImage.getMagnification()).isEqualTo(10);
+    }
+
+    @Test
+    void samplePerPixelIsUnknownWhenMissing() {
+        AbstractImage abstractImage = builder.givenAnAbstractImage();
+        abstractImage.setSamplePerPixel(null);
+
+        assertThat(abstractImage.getApparentChannels()).isEmpty();
+
+        ImageInstance imageInstance = builder.givenAnImageInstance(abstractImage, builder.givenAProject());
+        JsonObject jsonObject = imageInstance.toJsonObject(urlApi);
+
+        AssertionsForClassTypes.assertThat(jsonObject.get("samplePerPixel")).isNull();
+        AssertionsForClassTypes.assertThat(jsonObject.get("extrinsicChannels")).isNull();
+    }
+
+    @Test
+    void samplePerPixelColumnHasNoDefault() {
+        String defaultValue = jdbcTemplate.queryForObject(
+            "SELECT column_default FROM information_schema.columns "
+                + "WHERE table_name = 'abstract_image' AND column_name = 'sample_per_pixel'",
+            String.class
+        );
+
+        AssertionsForClassTypes.assertThat(defaultValue).isNull();
     }
 
     @Test

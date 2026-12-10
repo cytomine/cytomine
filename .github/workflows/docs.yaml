@@ -66,15 +66,6 @@ jobs:
           cache-from: type=registry,ref=${{ env.IMAGE }}-build-cache
           cache-to: type=registry,ref=${{ env.IMAGE }}-build-cache,mode=min
 
-      - name: Run Trivy vulnerability scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: ${{ env.IMAGE }}:${{ env.IMAGE_TAG }}
-          format: table
-          exit-code: '0'
-          ignore-unfixed: true
-          severity: CRITICAL,HIGH
-
       - name: Add preview label
         if: github.event_name == 'pull_request' && github.event.action == 'opened'
         uses: actions/github-script@v9

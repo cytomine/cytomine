@@ -87,6 +87,9 @@ run-e2e:
 	kubectl --kubeconfig=./.kube/shared/config -n cytomine-local create job --from=cronjob/pims-import pims-import-local
 	kubectl --kubeconfig=./.kube/shared/config -n cytomine-local wait --for=condition=complete job/pims-import-local --timeout=120s
 
+	sudo mkdir -p /fixtures
+	sudo cp -r ./data/test-images/. /fixtures/
+
 	SPRING_PROFILES_ACTIVE=local-k3s CYTOMINE_ADMIN_PASSWORD=$$(kubectl --kubeconfig=./.kube/shared/config -n cytomine-local get secrets cytomine-admin-iam-secret -o json | jq -r .data.password | base64 -d -) ./gradlew :e2e-tests:test || true
 
 	kubectl --kubeconfig=./.kube/shared/config -n cytomine-local delete job pims-import-local

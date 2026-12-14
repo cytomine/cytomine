@@ -56,6 +56,8 @@ scheduler:
   run:
     mode: ${SCHEDULER_RUN_MODE:local} # possible values [local,cluster]
     storage-base-path: ${RUN_STORAGE_BASE_PATH:/data} # directory in host
+    start-timeout: ${SCHEDULER_RUN_START_TIMEOUT:PT30M}
+    timeout-check-interval: ${SCHEDULER_RUN_TIMEOUT_CHECK_INTERVAL:PT1M}
   datasets-path: ${REF_STORAGE_BASE_PATH:/data/datasets} # directory in host contains bigpicture datasets
   advertised-url: ${SCHEDULER_ADVERTISED_URL} # The URL of the app engine, to be requested from the running tasks
   registry-advertised-url: ${SCHEDULER_REGISTRY_ADVERTISED_URL}

@@ -41,7 +41,6 @@ import be.cytomine.appengine.handlers.scheduler.impl.utils.PodInformer;
 import be.cytomine.appengine.models.task.Run;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.repositories.RunRepository;
-import be.cytomine.appengine.states.TaskRunState;
 
 @Service
 @Slf4j
@@ -345,12 +344,10 @@ public class KubernetesScheduler implements SchedulerHandler {
         try {
             kubernetesClient.pods().inNamespace(tasksNamespace).resource(podBuilder.build()).create();
         } catch (KubernetesClientException e) {
-            e.printStackTrace();
+            log.error("Schedule: failed to create task pod for run {}", runId, e);
             throw new SchedulingException("Task Pod failed to be scheduled on the cluster");
         }
 
-        run.setState(TaskRunState.QUEUED);
-        runRepository.saveAndFlush(run);
         log.info("Schedule: Task Pod queued for execution on the cluster");
 
         return schedule;
@@ -376,6 +373,7 @@ public class KubernetesScheduler implements SchedulerHandler {
         }
 
         log.info("Monitor: add informer to the cluster");
+        podInformer = new PodInformer(runRepository, kubernetesClient);
         kubernetesClient.pods().inNamespace(tasksNamespace).inform(podInformer).run();
         log.info("Monitor: informer added");
     }

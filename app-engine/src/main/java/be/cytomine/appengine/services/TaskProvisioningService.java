@@ -1355,9 +1355,15 @@ public class TaskProvisioningService {
         log.info("Provisioning: reading outputs...");
         List<AppEngineError> multipleErrors = new ArrayList<>();
         for (Parameter parameter : outputs) {
-            StorageData provisionFileData = fileStorageHandler.readStorageData(
-                new StorageData(parameter.getName(), "task-run-outputs-" + run.getId())
-            );
+            StorageData provisionFileData;
+            try {
+                provisionFileData = fileStorageHandler.readStorageData(
+                    new StorageData(parameter.getName(), "task-run-outputs-" + run.getId())
+                );
+            } catch (FileStorageException e) {
+                log.info("Provisioning: output '{}' could not be read: {}", parameter.getName(), e.getMessage());
+                provisionFileData = null;
+            }
             if (provisionFileData == null || provisionFileData.getEntryList().isEmpty()) {
                 if (!parameter.isOptional()) {
                     run.setState(TaskRunState.FAILED);

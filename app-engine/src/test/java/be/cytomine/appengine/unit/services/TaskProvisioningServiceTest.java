@@ -701,6 +701,31 @@ public class TaskProvisioningServiceTest {
         );
     }
 
+    @DisplayName("Fail the run and record the missing output when an output file cannot be read")
+    @Test
+    public void updateRunStateShouldFailWhenOutputFileIsMissing() throws Exception {
+        Run localRun = TaskUtils.createTestRun(false);
+        localRun.setState(TaskRunState.RUNNING);
+        when(runRepository.findById(localRun.getId())).thenReturn(Optional.of(localRun));
+        when(storageHandler.readStorageData(any(StorageData.class)))
+            .thenThrow(new FileStorageException("Failed to read file out"));
+
+        assertThrows(
+            ProvisioningException.class,
+            () -> taskProvisioningService.updateRunState(
+                localRun.getId().toString(),
+                new State(TaskRunState.FINISHED)
+            )
+        );
+
+        assertEquals(TaskRunState.FAILED, localRun.getState());
+        verify(runEventService).record(
+            localRun.getId(),
+            RunEventCode.OUTPUT_MISSING,
+            java.util.Map.of("name", "out")
+        );
+    }
+
     @DisplayName("Cancel a provisioned run and record the reason")
     @Test
     public void updateRunStateShouldCancelProvisionedRun() throws Exception {

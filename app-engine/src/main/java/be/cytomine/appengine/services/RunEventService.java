@@ -44,6 +44,7 @@ public class RunEventService {
 
         Map<String, Object> safeParams = params == null ? new HashMap<>() : new HashMap<>(params);
         LocalDateTime createdAt = LocalDateTime.now();
+        logEvent(runId, code, safeParams);
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -78,6 +79,14 @@ public class RunEventService {
             });
         } catch (RuntimeException e) {
             log.warn("Run Events: could not record {} for run {}: {}", code, runId, e.getMessage());
+        }
+    }
+
+    private void logEvent(UUID runId, RunEventCode code, Map<String, Object> params) {
+        switch (code.getLevel()) {
+            case ERROR -> log.error("Run {}: {} {}", runId, code, params);
+            case WARNING -> log.warn("Run {}: {} {}", runId, code, params);
+            default -> log.info("Run {}: {} {}", runId, code, params);
         }
     }
 

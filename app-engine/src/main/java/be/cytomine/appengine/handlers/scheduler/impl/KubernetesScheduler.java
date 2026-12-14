@@ -425,7 +425,7 @@ public class KubernetesScheduler implements SchedulerHandler {
             String logs = tailLines == null ? container.getLog() : container.tailingLines(tailLines).getLog();
             return Optional.ofNullable(logs);
         } catch (KubernetesClientException e) {
-            log.warn("Failed to get pod '{}' logs for run '{}': {}", podName, run.getId(), e.getMessage());
+            log.warn("Failed to get pod '{}' logs for run '{}'", podName, run.getId(), e);
             return Optional.empty();
         }
     }

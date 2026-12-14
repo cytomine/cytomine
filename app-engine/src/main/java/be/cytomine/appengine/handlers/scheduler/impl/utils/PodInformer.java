@@ -125,14 +125,28 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         }
 
         if (isUnschedulable(status)) {
+            log.warn("Pod Informer: run {} cannot be scheduled yet: {}", run.getId(), schedulingMessage(status));
             runEventService.record(run.getId(), RunEventCode.WAITING_FOR_RESOURCES, requestedResources(run));
         }
 
-        boolean initFailed = Optional.ofNullable(status.getInitContainerStatuses()).orElse(List.of())
+        Optional<ContainerStatus> failedInit = Optional.ofNullable(status.getInitContainerStatuses())
+            .orElse(List.of())
             .stream()
-            .map(this::terminated)
-            .anyMatch(terminated -> terminated != null && !Objects.equals(terminated.getExitCode(), 0));
-        if (initFailed) {
+            .filter(containerStatus -> {
+                ContainerStateTerminated terminated = terminated(containerStatus);
+                return terminated != null && !Objects.equals(terminated.getExitCode(), 0);
+            })
+            .findFirst();
+        if (failedInit.isPresent()) {
+            ContainerStateTerminated terminated = terminated(failedInit.get());
+            log.warn(
+                "Pod Informer: run {} init container '{}' exited with code {} ({}: {})",
+                run.getId(),
+                failedInit.get().getName(),
+                terminated.getExitCode(),
+                terminated.getReason(),
+                terminated.getMessage()
+            );
             runEventService.record(run.getId(), RunEventCode.INPUT_TRANSFER_FAILED);
         }
 
@@ -146,6 +160,13 @@ public class PodInformer implements ResourceEventHandler<Pod> {
     }
 
     private void recordTaskTermination(Run run, ContainerStateTerminated terminated) {
+        log.info(
+            "Pod Informer: run {} task container terminated with code {} ({}: {})",
+            run.getId(),
+            terminated.getExitCode(),
+            terminated.getReason(),
+            terminated.getMessage()
+        );
         if ("OOMKilled".equals(terminated.getReason())) {
             Map<String, Object> params = new HashMap<>();
             params.put("ram", run.getTask() == null ? "" : String.valueOf(run.getTask().getRam()));
@@ -215,6 +236,14 @@ public class PodInformer implements ResourceEventHandler<Pod> {
             .anyMatch(condition -> "PodScheduled".equals(condition.getType())
                 && "False".equals(condition.getStatus())
                 && "Unschedulable".equals(condition.getReason()));
+    }
+
+    private String schedulingMessage(PodStatus status) {
+        return status.getConditions().stream()
+            .filter(condition -> "PodScheduled".equals(condition.getType()))
+            .map(condition -> condition.getMessage() == null ? "" : condition.getMessage())
+            .findFirst()
+            .orElse("");
     }
 
     private boolean hasScheduledCondition(PodStatus status, String value) {

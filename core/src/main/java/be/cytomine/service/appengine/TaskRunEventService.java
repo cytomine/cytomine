@@ -43,6 +43,7 @@ public class TaskRunEventService {
 
         Map<String, Object> safeParams = params == null ? new HashMap<>() : new HashMap<>(params);
         Instant createdAt = Instant.now();
+        logEvent(taskRun, code, safeParams);
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -81,6 +82,14 @@ public class TaskRunEventService {
             });
         } catch (RuntimeException e) {
             log.warn("Task run events: could not record {} for task run {}: {}", code, taskRun.getId(), e.getMessage());
+        }
+    }
+
+    private void logEvent(TaskRun taskRun, TaskRunEventCode code, Map<String, Object> params) {
+        if ("ERROR".equals(code.getLevel())) {
+            log.error("Task run {}: {} {}", taskRun.getTaskRunId(), code, params);
+        } else {
+            log.info("Task run {}: {} {}", taskRun.getTaskRunId(), code, params);
         }
     }
 

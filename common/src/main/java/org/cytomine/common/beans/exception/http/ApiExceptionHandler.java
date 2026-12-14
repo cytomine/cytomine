@@ -131,12 +131,18 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(AppEngineException.class)
     public ResponseEntity<?> handleException(AppEngineException exception) {
+        HttpStatus status = HttpStatus.valueOf(exception.code);
+        if (status.is5xxServerError()) {
+            log.error("App engine error (code {}): {}", exception.code, exception.body);
+            return ResponseEntity.status(status).body(CytomineHttpError.of("App engine error"));
+        }
+
         log.debug("AppEngineException");
         HttpHeaders headers = new HttpHeaders();
         for (Map.Entry<String, String> entry : exception.getHeaders().entrySet()) {
             headers.add(entry.getKey(), entry.getValue());
         }
-        return new ResponseEntity<>(exception.body, headers, HttpStatus.valueOf(exception.code));
+        return new ResponseEntity<>(exception.body, headers, status);
     }
 
     @ExceptionHandler(SearchException.class)

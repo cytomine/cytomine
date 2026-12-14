@@ -7,6 +7,8 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -199,8 +201,18 @@ public class TaskRunController {
     }
 
     @GetMapping("/project/{projectId}/task-runs/{runId}/logs")
-    public String getTaskRunLogs(@PathVariable Long projectId, @PathVariable UUID runId) {
+    public ObjectNode getTaskRunLogs(
+        @PathVariable Long projectId,
+        @PathVariable UUID runId,
+        @RequestParam(value = "tail", required = false) Integer tail
+    ) {
         log.info("GET /project/{}/task-runs/{}/logs", projectId, runId);
-        return appEngineService.get("task-runs/" + runId + "/logs");
+        return taskRunService.getLogs(projectId, runId, tail);
+    }
+
+    @GetMapping("/project/{projectId}/task-runs/{runId}/events")
+    public ArrayNode getTaskRunEvents(@PathVariable Long projectId, @PathVariable UUID runId) {
+        log.info("GET /project/{}/task-runs/{}/events", projectId, runId);
+        return taskRunService.getEvents(projectId, runId);
     }
 }

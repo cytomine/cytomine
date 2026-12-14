@@ -9,6 +9,10 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +30,11 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.cytomine.common.exceptions.AppEngineException;
+import org.cytomine.common.exceptions.ForbiddenException;
+import org.cytomine.common.exceptions.MiddlewareException;
 import org.cytomine.common.exceptions.ObjectNotFoundException;
+import org.cytomine.common.exceptions.WrongArgumentException;
 import org.cytomine.common.repository.model.command.payload.response.UserResponse;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
@@ -40,7 +48,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StreamUtils;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.ResponseExtractor;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -48,7 +58,10 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import be.cytomine.domain.annotation.AnnotationLayer;
 import be.cytomine.domain.appengine.CropOffset;
+import be.cytomine.domain.appengine.InputPreparationFailure;
 import be.cytomine.domain.appengine.TaskRun;
+import be.cytomine.domain.appengine.TaskRunEvent;
+import be.cytomine.domain.appengine.TaskRunEventCode;
 import be.cytomine.domain.appengine.TaskRunLayer;
 import be.cytomine.domain.image.ImageInstance;
 import be.cytomine.domain.ontology.AnnotationDomain;
@@ -112,6 +125,8 @@ public class TaskRunService {
     private final ObjectMapper objectMapper;
 
     private final AsyncService asyncService;
+
+    private final TaskRunEventService taskRunEventService;
 
     private boolean containsGeometry(TaskParameterType type) {
         if (type instanceof GeometryType) {
@@ -228,6 +243,87 @@ public class TaskRunService {
             .toList();
     }
 
+    private TaskRun checkTaskRunReadAccess(Long projectId, UUID taskRunId) {
+        TaskRun taskRun = taskRunRepository.findByProjectIdAndTaskRunId(projectId, taskRunId)
+            .orElseThrow(() -> new ObjectNotFoundException("TaskRun", taskRunId));
+
+        UserResponse currentUser = currentUserService.getCurrentUser();
+        Project project = projectService.get(projectId);
+
+        securityACLService.checkUser(currentUser);
+        securityACLService.check(project, READ);
+        return taskRun;
+    }
+
+    public ArrayNode getEvents(Long projectId, UUID taskRunId) {
+        TaskRun taskRun = checkTaskRunReadAccess(projectId, taskRunId);
+
+        List<ObjectNode> events = new ArrayList<>();
+        try {
+            String response = appEngineService.get("task-runs/" + taskRunId + "/events");
+            JsonNode appEngineEvents = objectMapper.readTree(response);
+            if (appEngineEvents != null && appEngineEvents.isArray()) {
+                appEngineEvents.forEach(event -> {
+                    ObjectNode node = objectMapper.createObjectNode();
+                    node.put("createdAt", event.path("createdAt").asText());
+                    node.put("level", event.path("level").asText());
+                    node.put("code", event.path("code").asText());
+                    node.set("params", event.path("params").isObject()
+                        ? event.get("params")
+                        : objectMapper.createObjectNode());
+                    node.put("source", "app-engine");
+                    events.add(node);
+                });
+            }
+        } catch (JsonProcessingException | RestClientException e) {
+            log.warn("Could not retrieve app engine events of task run {}: {}", taskRunId, e.getMessage());
+        }
+
+        for (TaskRunEvent event : taskRunEventService.getEvents(taskRun)) {
+            ObjectNode node = objectMapper.createObjectNode();
+            node.put("createdAt", event.getCreatedAt().toString());
+            node.put("level", event.getLevel());
+            node.put("code", event.getCode().name());
+            node.set("params", objectMapper.valueToTree(
+                event.getParams() == null ? Map.of() : event.getParams()
+            ));
+            node.put("source", "core");
+            events.add(node);
+        }
+
+        events.sort(Comparator.comparing(node -> parseInstant(node.path("createdAt").asText())));
+        ArrayNode result = objectMapper.createArrayNode();
+        events.forEach(result::add);
+        return result;
+    }
+
+    private Instant parseInstant(String value) {
+        try {
+            return Instant.parse(value);
+        } catch (DateTimeParseException e) {
+            return Instant.EPOCH;
+        }
+    }
+
+    public ObjectNode getLogs(Long projectId, UUID taskRunId, Integer tail) {
+        checkTaskRunReadAccess(projectId, taskRunId);
+
+        String uri = "task-runs/" + taskRunId + "/logs" + (tail == null ? "" : "?tail=" + tail);
+        try {
+            JsonNode logs = objectMapper.readTree(appEngineService.get(uri));
+            ObjectNode result = objectMapper.createObjectNode();
+            result.put("available", logs.path("available").asBoolean(false));
+            result.put("content", logs.path("content").asText(""));
+            return result;
+        } catch (JsonProcessingException | RestClientException e) {
+            log.warn("Could not retrieve logs of task run {}: {}", taskRunId, e.getMessage());
+            ObjectNode result = objectMapper.createObjectNode();
+            result.put("available", false);
+            result.put("content", "");
+            return result;
+        }
+    }
+
     private void checkTaskRun(Long projectId, UUID taskRunId) {
         Optional<TaskRun> taskRun = taskRunRepository.findByProjectIdAndTaskRunId(projectId, taskRunId);
         if (taskRun.isEmpty()) {
@@ -279,7 +375,7 @@ public class TaskRunService {
             return imageData;
         } catch (Exception e) {
             log.error("Failed to get annotation crop for annotation {}", annotation.getId(), e);
-            throw new RuntimeException("Unable to process annotation: " + e.getMessage(), e);
+            throw new InputPreparationException(InputPreparationFailure.IMAGE_CROP_FAILED, e);
         }
     }
 
@@ -324,6 +420,76 @@ public class TaskRunService {
         throws JsonProcessingException {
         checkTaskRun(projectId, taskRunId);
 
+        try {
+            return prepareAndProvision(json, projectId, taskRunId, parameterName);
+        } catch (AppEngineException | ForbiddenException e) {
+            throw e;
+        } catch (ResourceAccessException e) {
+            failProvisioning(
+                projectId,
+                taskRunId,
+                parameterName,
+                InputPreparationFailure.APP_ENGINE_UNAVAILABLE,
+                e
+            );
+            throw new MiddlewareException("App engine is not available");
+        } catch (InputPreparationException e) {
+            failProvisioning(projectId, taskRunId, parameterName, e.getReason(), e);
+            throw new WrongArgumentException("Input '" + parameterName + "' could not be prepared");
+        } catch (JsonProcessingException | RuntimeException e) {
+            failProvisioning(projectId, taskRunId, parameterName, InputPreparationFailure.UNKNOWN, e);
+            throw new WrongArgumentException("Input '" + parameterName + "' could not be prepared");
+        }
+    }
+
+    private static InputPreparationException invalidGeometry() {
+        return new InputPreparationException(InputPreparationFailure.INVALID_GEOMETRY);
+    }
+
+    private UserAnnotation getAnnotation(Long id) {
+        UserAnnotation annotation = userAnnotationService.get(id);
+        if (annotation == null) {
+            throw new InputPreparationException(InputPreparationFailure.ANNOTATION_NOT_FOUND);
+        }
+        return annotation;
+    }
+
+    private void failProvisioning(
+        Long projectId,
+        UUID taskRunId,
+        String parameterName,
+        InputPreparationFailure reason,
+        Exception cause
+    ) {
+        log.warn("Input '{}' of task run {} could not be prepared ({})", parameterName, taskRunId, reason, cause);
+        Optional<TaskRun> taskRun = taskRunRepository.findByProjectIdAndTaskRunId(projectId, taskRunId);
+        if (taskRun.isEmpty()) {
+            return;
+        }
+
+        if (reason == InputPreparationFailure.APP_ENGINE_UNAVAILABLE) {
+            taskRunEventService.record(taskRun.get(), TaskRunEventCode.APP_ENGINE_UNAVAILABLE, Map.of());
+            return;
+        }
+
+        Map<String, Object> params = new HashMap<>();
+        params.put("name", parameterName);
+        params.put("reason", reason.name());
+        taskRunEventService.record(taskRun.get(), TaskRunEventCode.INPUT_PREPARATION_FAILED, params);
+
+        ObjectNode cancel = objectMapper.createObjectNode();
+        cancel.put("desired", "FAILED");
+        cancel.put("reason", TaskRunEventCode.INPUT_PREPARATION_FAILED.name());
+        try {
+            appEngineService.post("task-runs/" + taskRunId + "/state-actions", cancel, MediaType.APPLICATION_JSON);
+        } catch (RuntimeException e) {
+            log.warn("Could not cancel task run {}: {}", taskRunId, e.getMessage());
+        }
+    }
+
+    private String prepareAndProvision(JsonNode json, Long projectId, UUID taskRunId, String parameterName)
+        throws JsonProcessingException {
+
         String uri = "task-runs/" + taskRunId + "/input-provisions/" + parameterName;
         String arrayTypeUri = uri + "/indexes";
         if (json.get("type").isObject() && json.get("type").get("id").asText().equals("array")) {
@@ -336,16 +502,16 @@ public class TaskRunService {
                 if (subtype.equals("image")) {
                     String type = value.path("type").asText(null);
                     if (type == null) {
-                        throw new RuntimeException("type cannot be null for image array provision");
+                        throw new InputPreparationException(InputPreparationFailure.INVALID_INPUT);
                     }
 
                     ArrayNode responseArray = objectMapper.createArrayNode();
                     for (int i = 0; i < itemsArray.length; i++) {
                         Long id = itemsArray[i];
                         if (type.equalsIgnoreCase("annotation")) {
-                            UserAnnotation annotation = userAnnotationService.get(id);
+                            UserAnnotation annotation = getAnnotation(id);
                             Envelope bounds = geometryService.getBounds(annotation.getWktLocation())
-                                .orElseThrow(() -> new IllegalStateException("Invalid WKT in annotation"));
+                                .orElseThrow(TaskRunService::invalidGeometry);
 
                             TaskRun taskRun = taskRunRepository.findByProjectIdAndTaskRunId(projectId, taskRunId)
                                 .orElseThrow(() -> new ObjectNotFoundException("TaskRun", taskRunId));
@@ -380,7 +546,7 @@ public class TaskRunService {
                     ArrayNode responseArray = objectMapper.createArrayNode();
                     for (int i = 0; i < itemsArray.length; i++) {
                         Long annotationId = itemsArray[i];
-                        UserAnnotation annotation = userAnnotationService.get(annotationId);
+                        UserAnnotation annotation = getAnnotation(annotationId);
                         String geoJson = geometryService.wktToGeoJson(annotation.getWktLocation());
 
                         ObjectNode body = objectMapper.createObjectNode();
@@ -401,22 +567,22 @@ public class TaskRunService {
             File wsi = null;
             JsonNode value = json.get("value");
             if (value.isNull()) {
-                throw new RuntimeException("value cannot be null");
+                throw new InputPreparationException(InputPreparationFailure.INVALID_INPUT);
             }
 
             String type = value.path("type").asText(null);
             long id = value.path("id").asLong(0);
 
             if (type == null) {
-                throw new RuntimeException("type cannot be null");
+                throw new InputPreparationException(InputPreparationFailure.INVALID_INPUT);
             }
 
             MultiValueMap<String, Object> body;
             switch (type) {
                 case "annotation" -> {
-                    UserAnnotation annotation = userAnnotationService.get(id);
+                    UserAnnotation annotation = getAnnotation(id);
                     Envelope bounds = geometryService.getBounds(annotation.getWktLocation())
-                        .orElseThrow(() -> new IllegalStateException("Invalid WKT in annotation"));
+                        .orElseThrow(TaskRunService::invalidGeometry);
 
                     TaskRun taskRun = taskRunRepository.findByProjectIdAndTaskRunId(projectId, taskRunId)
                         .orElseThrow(() -> new ObjectNotFoundException("TaskRun", taskRunId));
@@ -432,7 +598,7 @@ public class TaskRunService {
                     body.add("file", new FileSystemResource(wsi));
                 }
 
-                default -> throw new IllegalArgumentException("Unsupported type: " + type);
+                default -> throw new InputPreparationException(InputPreparationFailure.INVALID_INPUT);
             }
 
             String response = appEngineService.post(uri, body, MediaType.MULTIPART_FORM_DATA);
@@ -448,7 +614,7 @@ public class TaskRunService {
         if (provision.get("type").get("id").asText().equals("geometry")) {
             if (!provision.get("value").isNull()) {
                 Long annotationId = provision.get("value").asLong();
-                UserAnnotation annotation = userAnnotationService.get(annotationId);
+                UserAnnotation annotation = getAnnotation(annotationId);
                 provision.put("value", geometryService.wktToGeoJson(annotation.getWktLocation()));
             }
         }
@@ -488,7 +654,7 @@ public class TaskRunService {
 
     private File downloadWsi(Long imageId) {
         ImageInstance ii = imageInstanceService.find(imageId)
-            .orElseThrow(() -> new ObjectNotFoundException("ImageInstance", imageId));
+            .orElseThrow(() -> new InputPreparationException(InputPreparationFailure.IMAGE_DOWNLOAD_FAILED));
 
         String imagePath = URLEncoder
             .encode(ii.getBaseImage().getPath(), StandardCharsets.UTF_8)
@@ -503,7 +669,11 @@ public class TaskRunService {
 
         Path filePath = Paths.get(ii.getBaseImage().getOriginalFilename());
 
-        return downloadFile(uri, filePath.toFile());
+        try {
+            return downloadFile(uri, filePath.toFile());
+        } catch (RuntimeException e) {
+            throw new InputPreparationException(InputPreparationFailure.IMAGE_DOWNLOAD_FAILED, e);
+        }
     }
 
     public String provisionBinaryData(MultipartFile file, Long projectId, UUID taskRunId, String parameterName) {
@@ -514,7 +684,18 @@ public class TaskRunService {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", file.getResource());
 
-        return appEngineService.put(uri, body, MediaType.MULTIPART_FORM_DATA);
+        try {
+            return appEngineService.put(uri, body, MediaType.MULTIPART_FORM_DATA);
+        } catch (ResourceAccessException e) {
+            failProvisioning(
+                projectId,
+                taskRunId,
+                parameterName,
+                InputPreparationFailure.APP_ENGINE_UNAVAILABLE,
+                e
+            );
+            throw new MiddlewareException("App engine is not available");
+        }
     }
 
     public String getTaskRun(Long projectId, UUID taskRunId) {
@@ -597,7 +778,7 @@ public class TaskRunService {
         }
 
         // pull the images and store them in the project
-        asyncService.launchImageAdditionJob(outputs, projectId, currentUserService.getCurrentUserOld());
+        asyncService.launchImageAdditionJob(outputs, projectId, currentUserService.getCurrentUserOld(), taskRun);
 
         String taskRunData = appEngineService.get("task-runs/" + taskRunId);
         TaskRunResponse taskRunResponse;
@@ -626,14 +807,22 @@ public class TaskRunService {
             .map(GeometryOutput.class::cast)
             .collect(Collectors.toSet());
 
+        boolean importFailed = false;
         for (GeometryOutput geometry : geometries) {
-            CropOffset offset = Optional.ofNullable(layersByParameterName.get(geometry.parameterName()))
-                .filter(layer -> !layer.getOffsets().isEmpty())
-                .map(layer -> layer.getOffsets().getFirst())
-                .orElseGet(() -> new CropOffset(0, 0));
-            Geometry parsedGeometry = geometryService.addOffset(geometry.value(), offset.getX(), offset.getY())
-                .orElseThrow(() -> new IllegalStateException("Invalid WKT geometry"));
-            annotationService.createAnnotation(annotationLayer, parsedGeometry.toString());
+            try {
+                CropOffset offset = Optional.ofNullable(layersByParameterName.get(geometry.parameterName()))
+                    .filter(layer -> !layer.getOffsets().isEmpty())
+                    .map(layer -> layer.getOffsets().getFirst())
+                    .orElseGet(() -> new CropOffset(0, 0));
+                Geometry parsedGeometry = geometryService.addOffset(geometry.value(), offset.getX(), offset.getY())
+                    .orElseThrow(() -> new IllegalStateException("Invalid WKT geometry"));
+                annotationService.createAnnotation(annotationLayer, parsedGeometry.toString());
+                recordResultsImport(taskRun, geometry.parameterName(), true);
+            } catch (RuntimeException e) {
+                log.warn("Could not import output '{}' of task run {}", geometry.parameterName(), taskRunId, e);
+                recordResultsImport(taskRun, geometry.parameterName(), false);
+                importFailed = true;
+            }
         }
 
         List<CollectionOutput> arrays = taskRunOutputs.stream()
@@ -642,11 +831,32 @@ public class TaskRunService {
             .toList();
 
         for (CollectionOutput geometryCollection : arrays) {
-            TaskRunLayer matchedLayer = layersByParameterName.get(geometryCollection.parameterName());
-            processGeometryValue(geometryCollection, annotationLayer, matchedLayer, 0);
+            try {
+                TaskRunLayer matchedLayer = layersByParameterName.get(geometryCollection.parameterName());
+                processGeometryValue(geometryCollection, annotationLayer, matchedLayer, 0);
+                recordResultsImport(taskRun, geometryCollection.parameterName(), true);
+            } catch (RuntimeException e) {
+                log.warn(
+                    "Could not import output '{}' of task run {}",
+                    geometryCollection.parameterName(),
+                    taskRunId,
+                    e
+                );
+                recordResultsImport(taskRun, geometryCollection.parameterName(), false);
+                importFailed = true;
+            }
+        }
+
+        if (importFailed) {
+            throw new MiddlewareException("Results could not be imported");
         }
 
         return response;
+    }
+
+    private void recordResultsImport(TaskRun taskRun, String parameterName, boolean success) {
+        TaskRunEventCode code = success ? TaskRunEventCode.RESULTS_IMPORTED : TaskRunEventCode.RESULTS_IMPORT_FAILED;
+        taskRunEventService.record(taskRun, code, Map.of("name", parameterName));
     }
 
     public String getInputs(Long projectId, UUID taskRunId) {

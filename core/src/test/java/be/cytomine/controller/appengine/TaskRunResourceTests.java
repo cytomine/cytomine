@@ -1,5 +1,6 @@
 package be.cytomine.controller.appengine;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -25,12 +26,17 @@ import be.cytomine.CytomineCoreApplication;
 import be.cytomine.config.MongoTestConfiguration;
 import be.cytomine.config.WiremockRepository;
 import be.cytomine.domain.appengine.TaskRun;
+import be.cytomine.domain.appengine.TaskRunEvent;
+import be.cytomine.domain.appengine.TaskRunEventCode;
 import be.cytomine.dto.appengine.task.TaskRunProvisionedResponse;
+import be.cytomine.repository.appengine.TaskRunEventRepository;
 import be.cytomine.repository.appengine.TaskRunRepository;
 
 import static be.cytomine.authorization.AbstractAuthorizationTest.SUPERADMIN;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -49,6 +55,9 @@ public class TaskRunResourceTests {
 
     @Autowired
     private TaskRunRepository taskRunRepository;
+
+    @Autowired
+    private TaskRunEventRepository taskRunEventRepository;
 
     @Autowired
     private MockMvc mockMvc;
@@ -255,5 +264,60 @@ public class TaskRunResourceTests {
         } catch (JsonProcessingException e) {
             return "";
         }
+    }
+
+    @Test
+    @Transactional
+    public void getTaskRunEventsShouldMergeAppEngineAndCoreEvents() throws Exception {
+        TaskRun taskRun = taskRunRepository.saveAndFlush(builder.givenANotPersistedTaskRun());
+        UUID taskRunId = taskRun.getTaskRunId();
+
+        TaskRunEvent coreEvent = new TaskRunEvent();
+        coreEvent.setTaskRun(taskRun);
+        coreEvent.setCreatedAt(Instant.parse("2026-12-14T10:01:00Z"));
+        coreEvent.setLevel("ERROR");
+        coreEvent.setCode(TaskRunEventCode.INPUT_PREPARATION_FAILED);
+        coreEvent.setParams(Map.of("name", "input", "reason", "ANNOTATION_NOT_FOUND"));
+        taskRunEventRepository.saveAndFlush(coreEvent);
+
+        String appEngineEvents = """
+            [
+                {"createdAt": "2026-12-14T10:00:00Z", "level": "INFO", "code": "RUN_CREATED", "params": {}},
+                {"createdAt": "2026-12-14T10:02:00Z", "level": "ERROR", "code": "CANCELLED",
+                 "params": {"reason": "INPUT_PREPARATION_FAILED"}}
+            ]
+            """;
+        WiremockRepository.SERVER.stubFor(WireMock.get(urlEqualTo(apiBasePath + "task-runs/" + taskRunId + "/events"))
+            .willReturn(aResponse().withBody(appEngineEvents).withHeader("Content-Type", "application/json"))
+        );
+
+        mockMvc.perform(get("/api/app-engine/project/" + taskRun.getProject().getId()
+                + "/task-runs/" + taskRunId + "/events"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(3))
+            .andExpect(jsonPath("$[0].code").value("RUN_CREATED"))
+            .andExpect(jsonPath("$[1].code").value("INPUT_PREPARATION_FAILED"))
+            .andExpect(jsonPath("$[1].source").value("core"))
+            .andExpect(jsonPath("$[1].params.reason").value("ANNOTATION_NOT_FOUND"))
+            .andExpect(jsonPath("$[2].code").value("CANCELLED"));
+    }
+
+    @Test
+    @Transactional
+    public void getTaskRunLogsShouldBeUnavailableWithoutLeakingAppEngineErrors() throws Exception {
+        TaskRun taskRun = builder.givenANotPersistedTaskRun();
+        taskRunRepository.saveAndFlush(taskRun);
+        UUID taskRunId = taskRun.getTaskRunId();
+
+        WiremockRepository.SERVER.stubFor(WireMock.get(urlEqualTo(apiBasePath + "task-runs/" + taskRunId + "/logs"))
+            .willReturn(aResponse().withStatus(500).withBody("pod task-1 in namespace app-engine-tasks failed"))
+        );
+
+        mockMvc.perform(get("/api/app-engine/project/" + taskRun.getProject().getId()
+                + "/task-runs/" + taskRunId + "/logs"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.available").value(false))
+            .andExpect(jsonPath("$.content").value(""))
+            .andExpect(content().string(not(containsString("app-engine-tasks"))));
     }
 }

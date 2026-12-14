@@ -9,6 +9,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -20,7 +21,10 @@ import be.cytomine.appengine.states.RunEventCode;
 import be.cytomine.appengine.states.RunEventLevel;
 
 @Entity
-@Table(name = "run_event")
+@Table(
+    name = "run_event",
+    indexes = @Index(name = "idx_run_event_run_id_created_at", columnList = "run_id, created_at")
+)
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

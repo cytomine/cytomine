@@ -133,6 +133,76 @@ A task run that cannot start, for example because no node has enough free resour
 
 Durations use the ISO-8601 format (`PT5M`, `PT1H`) or the short format (`5m`, `1h`).
 
+## Run History and Logs
+
+The **Logs** tab of a task run in the App Dashboard shows two sections:
+
+- **Activity**: the history of the run, from its creation to its end, recorded by the app engine and by core.
+- **App output**: what the task printed while it ran.
+
+Events are stored as a code with a few values, for example `TASK_FAILED` with `exitCode: 3`. The web UI translates each code into a sentence. Events never contain pod names, namespaces, internal addresses or error traces, so they can safely be shown to any user who can read the project.
+
+The run history is available from:
+
+- app engine: `GET /task-runs/{run_id}/events` and `GET /task-runs/{run_id}/logs?tail=<lines>`
+- core: `GET /api/app-engine/project/{project}/task-runs/{run_id}/events`, which merges the app engine and core events in time order, and `GET /api/app-engine/project/{project}/task-runs/{run_id}/logs`
+
+When the task output cannot be read, for example because its pod was deleted, the logs endpoint returns `{"available": false, "content": ""}` instead of an error.
+
+### App engine events
+
+| Code | Meaning | Values |
+|---|---|---|
+| `RUN_CREATED` | The run was created | |
+| `INPUT_PROVISIONED` | An input was received | `name` |
+| `INPUT_INVALID` | An input was rejected | `name`, `reason` |
+| `RUN_PROVISIONED` | All required inputs were received | |
+| `RUN_SUBMITTED` | The run was submitted for execution | |
+| `SCHEDULING_FAILED` | The run could not be submitted | |
+| `QUEUED` | Waiting for a node to run the task | |
+| `WAITING_FOR_RESOURCES` | No node currently has the resources the task requests | `cpus`, `ram`, `gpus` |
+| `SCHEDULED` | A node was found and the task is being prepared | |
+| `IMAGE_PULL_FAILED` | The task image could not be loaded | |
+| `CONTAINER_START_FAILED` | The task could not be started | |
+| `INPUT_TRANSFER_FAILED` | The inputs could not be transferred to the task | |
+| `STARTED` | The task started | |
+| `TASK_EXITED` | The task ended successfully | `exitCode` |
+| `TASK_FAILED` | The task ended with an error | `exitCode` |
+| `OUT_OF_MEMORY` | The task exceeded its memory limit | `ram` |
+| `OUTPUTS_RECEIVED` | The outputs were received | |
+| `OUTPUT_UNKNOWN` | The task produced an output it does not declare | `name` |
+| `OUTPUT_MISSING` | The task did not produce a required output | `name` |
+| `OUTPUT_INVALID` | An output is not valid | `name`, `reason` |
+| `OUTPUTS_REJECTED` | The outputs do not match the task description | |
+| `OUTPUTS_NOT_RECEIVED` | The task ended but its outputs were not received | |
+| `QUEUE_TIMEOUT` | No node became available in time | `timeout` |
+| `START_TIMEOUT` | The task did not start in time | `timeout` |
+| `RUN_STOPPED` | The run stopped unexpectedly | |
+| `CANCELLED` | The run was cancelled before it was submitted | `reason` |
+| `FINISHED` | The run finished | |
+
+### Core events
+
+| Code | Meaning | Values |
+|---|---|---|
+| `INPUT_PREPARATION_FAILED` | Core could not prepare an input, for example a deleted annotation; the run is then marked as `FAILED` | `name`, `reason` |
+| `APP_ENGINE_UNAVAILABLE` | Core could not reach the app engine | |
+| `RESULTS_IMPORTED` | An output was added to the project as annotations or images | `name` |
+| `RESULTS_IMPORT_FAILED` | An output could not be added to the project | `name` |
+
+Results are added to the project when the outputs of a run are first opened, so the `RESULTS_IMPORTED` and `RESULTS_IMPORT_FAILED` events appear at that moment.
+
+### Cancelling a run
+
+A run that was created but not yet submitted can be marked as `FAILED` with:
+
+```json
+POST /task-runs/{run_id}/state-actions
+{ "desired": "FAILED", "reason": "LAUNCH_FAILED" }
+```
+
+The web UI does this when launching a task fails, so that abandoned runs do not stay in the `CREATED` state. The reason must be an uppercase code.
+
 ## Datasets Referencing
 
 ::: warning

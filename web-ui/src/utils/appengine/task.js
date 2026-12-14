@@ -64,6 +64,14 @@ export default class Task extends Model {
   }
 
   // Status: get the current status of the TaskRun
+  static async cancelTaskRun(project, runId, reason) {
+    let { data } = await Cytomine.instance.api.post(
+      `/app-engine/project/${project}/task-runs/${runId}/state-actions`,
+      { 'desired': 'FAILED', reason },
+    );
+    return data;
+  }
+
   static async fetchTaskRunStatus(project, runId) {
     let { data } = await Cytomine.instance.api.get(`/app-engine/project/${project}/task-runs/${runId}`);
     return data;

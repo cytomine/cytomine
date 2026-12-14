@@ -21,6 +21,7 @@ vi.mock('@/utils/appengine/task', () => ({
     batchProvisionTask: vi.fn(),
     singleProvisionTask: vi.fn(),
     runTask: vi.fn(),
+    cancelTaskRun: vi.fn(),
   }
 }));
 
@@ -274,5 +275,40 @@ describe('AppBottomDrawer.vue', () => {
     );
 
     expect(wrapper.vm.isRunning).toBe(false);
+  });
+
+  it('should cancel the created run when providing the inputs fails', async () => {
+    Task.createTaskRun.mockResolvedValue({ id: 321 });
+    Task.batchProvisionTask.mockRejectedValue({ response: { data: { message: 'invalid input' } } });
+    Task.cancelTaskRun.mockResolvedValue({});
+
+    const wrapper = createWrapper({
+      data: {
+        selectedTask: { namespace: 'segmentation', version: '1.0.0', name: 'Segmentation Task' },
+        inputs: { input: { type: 'integer', value: 1 } },
+      },
+    });
+
+    await wrapper.vm.runTask();
+
+    expect(Task.cancelTaskRun).toHaveBeenCalledWith(99, 321, 'LAUNCH_FAILED');
+    expect(Task.runTask).not.toHaveBeenCalled();
+  });
+
+  it('should not cancel a run that was started', async () => {
+    Task.createTaskRun.mockResolvedValue({ id: 654 });
+    Task.batchProvisionTask.mockResolvedValue([]);
+    Task.runTask.mockResolvedValue({ resource: { id: 654, state: 'QUEUING' } });
+
+    const wrapper = createWrapper({
+      data: {
+        selectedTask: { namespace: 'segmentation', version: '1.0.0', name: 'Segmentation Task' },
+        inputs: { input: { type: 'integer', value: 1 } },
+      },
+    });
+
+    await wrapper.vm.runTask();
+
+    expect(Task.cancelTaskRun).not.toHaveBeenCalled();
   });
 });

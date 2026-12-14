@@ -35,6 +35,7 @@ import be.cytomine.repository.appengine.TaskRunRepository;
 import static be.cytomine.authorization.AbstractAuthorizationTest.SUPERADMIN;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -278,6 +279,7 @@ public class TaskRunResourceTests {
         coreEvent.setLevel("ERROR");
         coreEvent.setCode(TaskRunEventCode.INPUT_PREPARATION_FAILED);
         coreEvent.setParams(Map.of("name", "input", "reason", "ANNOTATION_NOT_FOUND"));
+        coreEvent.setDetails(Map.of("error", "InputPreparationException"));
         taskRunEventRepository.saveAndFlush(coreEvent);
 
         String appEngineEvents = """
@@ -287,7 +289,9 @@ public class TaskRunResourceTests {
                  "params": {"reason": "INPUT_PREPARATION_FAILED"}}
             ]
             """;
-        WiremockRepository.SERVER.stubFor(WireMock.get(urlEqualTo(apiBasePath + "task-runs/" + taskRunId + "/events"))
+        String eventsPath = apiBasePath + "task-runs/" + taskRunId + "/events";
+        WiremockRepository.SERVER.stubFor(WireMock.get(urlPathEqualTo(eventsPath))
+            .withQueryParam("includeDetails", WireMock.equalTo("true"))
             .willReturn(aResponse().withBody(appEngineEvents).withHeader("Content-Type", "application/json"))
         );
 
@@ -299,6 +303,7 @@ public class TaskRunResourceTests {
             .andExpect(jsonPath("$[1].code").value("INPUT_PREPARATION_FAILED"))
             .andExpect(jsonPath("$[1].source").value("core"))
             .andExpect(jsonPath("$[1].params.reason").value("ANNOTATION_NOT_FOUND"))
+            .andExpect(jsonPath("$[1].details.error").value("InputPreparationException"))
             .andExpect(jsonPath("$[2].code").value("CANCELLED"));
     }
 

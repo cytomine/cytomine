@@ -693,7 +693,12 @@ public class TaskProvisioningServiceTest {
         assertEquals(TaskRunState.FAILED, localRun.getState());
         verify(runRepository, times(2)).saveAndFlush(localRun);
         verify(runEventService).record(localRun.getId(), RunEventCode.RUN_SUBMITTED);
-        verify(runEventService).record(localRun.getId(), RunEventCode.SCHEDULING_FAILED);
+        verify(runEventService).record(
+            localRun.getId(),
+            RunEventCode.SCHEDULING_FAILED,
+            java.util.Map.of(),
+            java.util.Map.of("error", "unavailable")
+        );
     }
 
     @DisplayName("Cancel a provisioned run and record the reason")

@@ -133,4 +133,21 @@ public class RunEventServiceTest {
 
         assertDoesNotThrow(() -> runEventService.record(runId, RunEventCode.FINISHED));
     }
+
+    @DisplayName("Store the admin details next to the event")
+    @Test
+    public void recordShouldSaveDetails() {
+        when(runEventRepository.findAllByRunIdAndCode(runId, RunEventCode.IMAGE_PULL_FAILED)).thenReturn(List.of());
+
+        runEventService.record(
+            runId,
+            RunEventCode.IMAGE_PULL_FAILED,
+            Map.of(),
+            Map.of("container", "task", "reason", "ImagePullBackOff")
+        );
+
+        ArgumentCaptor<RunEvent> captor = ArgumentCaptor.forClass(RunEvent.class);
+        verify(runEventRepository).saveAndFlush(captor.capture());
+        assertEquals(Map.of("container", "task", "reason", "ImagePullBackOff"), captor.getValue().getDetails());
+    }
 }

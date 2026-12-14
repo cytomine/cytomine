@@ -46,6 +46,7 @@ import be.cytomine.mapper.RoleMapperImpl;
 import be.cytomine.mapper.UserMapperImpl;
 import be.cytomine.repository.appengine.TaskRunLayerRepository;
 import be.cytomine.repository.appengine.TaskRunRepository;
+import be.cytomine.service.CurrentRoleService;
 import be.cytomine.service.CurrentUserService;
 import be.cytomine.service.annotation.AnnotationLayerService;
 import be.cytomine.service.annotation.AnnotationService;
@@ -60,6 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
@@ -96,6 +98,8 @@ public class TaskRunServiceTest {
     private UserAnnotationService userAnnotationService;
     @Mock
     private TaskRunEventService taskRunEventService;
+    @Mock
+    private CurrentRoleService currentRoleService;
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper();
     @InjectMocks
@@ -424,9 +428,10 @@ public class TaskRunServiceTest {
         );
 
         verify(taskRunEventService).record(
-            taskRun,
-            TaskRunEventCode.INPUT_PREPARATION_FAILED,
-            Map.of("name", "input", "reason", "ANNOTATION_NOT_FOUND")
+            eq(taskRun),
+            eq(TaskRunEventCode.INPUT_PREPARATION_FAILED),
+            eq(Map.of("name", "input", "reason", "ANNOTATION_NOT_FOUND")),
+            argThat(details -> "InputPreparationException".equals(details.get("error")))
         );
         ArgumentCaptor<ObjectNode> cancel = ArgumentCaptor.forClass(ObjectNode.class);
         verify(appEngineService).post(
@@ -461,6 +466,7 @@ public class TaskRunServiceTest {
 
         verify(appEngineService, never()).post(any(), any(), any());
         verify(taskRunEventService, never()).record(any(), any(), any());
+        verify(taskRunEventService, never()).record(any(), any(), any(), any());
     }
 
     @DisplayName("Merge app engine and core events in time order")
@@ -498,6 +504,35 @@ public class TaskRunServiceTest {
         assertEquals("FINISHED", events.get(2).get("code").asText());
         assertEquals("RESULTS_IMPORTED", events.get(3).get("code").asText());
         assertEquals("output", events.get(3).get("params").get("name").asText());
+        assertTrue(events.get(1).path("details").isMissingNode());
+    }
+
+    @DisplayName("Include internal details in the events only for admins")
+    @Test
+    public void getEventsShouldIncludeDetailsForAdmins() {
+        Long projectId = 1L;
+        UUID taskRunId = UUID.randomUUID();
+        TaskRun taskRun = new TaskRun();
+        givenAccess(projectId, taskRunId, taskRun, false);
+        when(currentRoleService.isAdminByNow(any())).thenReturn(true);
+        when(appEngineService.get("task-runs/" + taskRunId + "/events?includeDetails=true")).thenReturn("""
+            [
+                {"createdAt": "2026-12-14T10:00:00Z", "level": "ERROR", "code": "IMAGE_PULL_FAILED",
+                 "params": {}, "details": {"reason": "ImagePullBackOff"}}
+            ]
+            """);
+        TaskRunEvent failed = new TaskRunEvent();
+        failed.setCreatedAt(Instant.parse("2026-12-14T10:01:00Z"));
+        failed.setLevel("ERROR");
+        failed.setCode(TaskRunEventCode.RESULTS_IMPORT_FAILED);
+        failed.setParams(Map.of("name", "output"));
+        failed.setDetails(Map.of("error", "IllegalStateException"));
+        when(taskRunEventService.getEvents(taskRun)).thenReturn(List.of(failed));
+
+        ArrayNode events = taskRunService.getEvents(projectId, taskRunId);
+
+        assertEquals("ImagePullBackOff", events.get(0).get("details").get("reason").asText());
+        assertEquals("IllegalStateException", events.get(1).get("details").get("error").asText());
     }
 
     @DisplayName("Return core events when app engine events cannot be read")

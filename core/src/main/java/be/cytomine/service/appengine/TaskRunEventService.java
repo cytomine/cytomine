@@ -37,32 +37,48 @@ public class TaskRunEventService {
     }
 
     public void record(TaskRun taskRun, TaskRunEventCode code, Map<String, Object> params) {
+        record(taskRun, code, params, Map.of());
+    }
+
+    public void record(
+        TaskRun taskRun,
+        TaskRunEventCode code,
+        Map<String, Object> params,
+        Map<String, Object> details
+    ) {
         if (taskRun == null || code == null) {
             return;
         }
 
         Map<String, Object> safeParams = params == null ? new HashMap<>() : new HashMap<>(params);
+        Map<String, Object> safeDetails = details == null ? new HashMap<>() : new HashMap<>(details);
         Instant createdAt = Instant.now();
-        logEvent(taskRun, code, safeParams);
+        logEvent(taskRun, code, safeParams, safeDetails);
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCompletion(int status) {
-                    save(taskRun, code, safeParams, createdAt);
+                    save(taskRun, code, safeParams, safeDetails, createdAt);
                 }
             });
             return;
         }
 
-        save(taskRun, code, safeParams, createdAt);
+        save(taskRun, code, safeParams, safeDetails, createdAt);
     }
 
     public List<TaskRunEvent> getEvents(TaskRun taskRun) {
         return taskRunEventRepository.findAllByTaskRunOrderByCreatedAtAsc(taskRun);
     }
 
-    private void save(TaskRun taskRun, TaskRunEventCode code, Map<String, Object> params, Instant createdAt) {
+    private void save(
+        TaskRun taskRun,
+        TaskRunEventCode code,
+        Map<String, Object> params,
+        Map<String, Object> details,
+        Instant createdAt
+    ) {
         try {
             transactionTemplate.executeWithoutResult(status -> {
                 boolean alreadyRecorded = taskRunEventRepository.findAllByTaskRunAndCode(taskRun, code)
@@ -78,6 +94,7 @@ public class TaskRunEventService {
                 event.setLevel(code.getLevel());
                 event.setCode(code);
                 event.setParams(params);
+                event.setDetails(details);
                 taskRunEventRepository.saveAndFlush(event);
             });
         } catch (RuntimeException e) {
@@ -85,11 +102,16 @@ public class TaskRunEventService {
         }
     }
 
-    private void logEvent(TaskRun taskRun, TaskRunEventCode code, Map<String, Object> params) {
+    private void logEvent(
+        TaskRun taskRun,
+        TaskRunEventCode code,
+        Map<String, Object> params,
+        Map<String, Object> details
+    ) {
         if ("ERROR".equals(code.getLevel())) {
-            log.error("Task run {}: {} {}", taskRun.getTaskRunId(), code, params);
+            log.error("Task run {}: {} {} {}", taskRun.getTaskRunId(), code, params, details);
         } else {
-            log.info("Task run {}: {} {}", taskRun.getTaskRunId(), code, params);
+            log.info("Task run {}: {} {} {}", taskRun.getTaskRunId(), code, params, details);
         }
     }
 

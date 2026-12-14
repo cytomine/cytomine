@@ -154,4 +154,7 @@
 
     <include file="/config/liquibase/changelog/2026-12-15-task-run-event.sql"
              relativeToChangelogFile="false"/>
+
+    <include file="/config/liquibase/changelog/2026-12-16-task-run-event-details.sql"
+             relativeToChangelogFile="false"/>
 </databaseChangeLog>

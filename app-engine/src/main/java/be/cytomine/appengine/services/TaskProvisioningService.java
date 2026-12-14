@@ -1217,7 +1217,12 @@ public class TaskProvisioningService {
         } catch (SchedulingException e) {
             run.setState(TaskRunState.FAILED);
             runRepository.saveAndFlush(run);
-            runEventService.record(run.getId(), RunEventCode.SCHEDULING_FAILED);
+            runEventService.record(
+                run.getId(),
+                RunEventCode.SCHEDULING_FAILED,
+                Map.of(),
+                Map.of("error", String.valueOf(e.getMessage()))
+            );
             log.info("Running Task: scheduling failed, updated Run state to FAILED");
             throw e;
         }

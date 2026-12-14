@@ -132,4 +132,33 @@ describe('TaskRunActivity.vue', () => {
     expect(Task.fetchTaskRunStatus).not.toHaveBeenCalled();
     expect(run.fetchLogs).toHaveBeenCalledTimes(1);
   });
+
+  it('shows the internal details of an event when they are provided', async () => {
+    const run = createRun({
+      state: 'FAILED',
+      events: [{
+        code: 'IMAGE_PULL_FAILED',
+        level: 'ERROR',
+        createdAt: '2026-12-14T10:00:00Z',
+        details: { container: 'task', reason: 'ImagePullBackOff' },
+      }],
+      logs: { available: false, content: '' },
+    });
+    const wrapper = mountActivity(run);
+    await flushPromises();
+
+    const details = wrapper.find('.activity-details');
+    expect(details.exists()).toBe(true);
+    expect(details.text()).toContain('ImagePullBackOff');
+  });
+
+  it('shows no details block for events without details', async () => {
+    const run = createRun({
+      events: [{ code: 'STARTED', level: 'INFO', createdAt: '2026-12-14T10:00:00Z' }],
+    });
+    const wrapper = mountActivity(run);
+    await flushPromises();
+
+    expect(wrapper.find('.activity-details').exists()).toBe(false);
+  });
 });

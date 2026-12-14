@@ -81,6 +81,7 @@ import be.cytomine.dto.appengine.task.type.TaskParameterType;
 import be.cytomine.dto.image.CropParameter;
 import be.cytomine.repository.appengine.TaskRunLayerRepository;
 import be.cytomine.repository.appengine.TaskRunRepository;
+import be.cytomine.service.CurrentRoleService;
 import be.cytomine.service.CurrentUserService;
 import be.cytomine.service.annotation.AnnotationLayerService;
 import be.cytomine.service.annotation.AnnotationService;
@@ -127,6 +128,8 @@ public class TaskRunService {
     private final AsyncService asyncService;
 
     private final TaskRunEventService taskRunEventService;
+
+    private final CurrentRoleService currentRoleService;
 
     private boolean containsGeometry(TaskParameterType type) {
         if (type instanceof GeometryType) {
@@ -257,10 +260,12 @@ public class TaskRunService {
 
     public ArrayNode getEvents(Long projectId, UUID taskRunId) {
         TaskRun taskRun = checkTaskRunReadAccess(projectId, taskRunId);
+        boolean includeDetails = currentRoleService.isAdminByNow(currentUserService.getCurrentUser());
 
         List<ObjectNode> events = new ArrayList<>();
         try {
-            String response = appEngineService.get("task-runs/" + taskRunId + "/events");
+            String uri = "task-runs/" + taskRunId + "/events" + (includeDetails ? "?includeDetails=true" : "");
+            String response = appEngineService.get(uri);
             JsonNode appEngineEvents = objectMapper.readTree(response);
             if (appEngineEvents != null && appEngineEvents.isArray()) {
                 appEngineEvents.forEach(event -> {
@@ -272,6 +277,9 @@ public class TaskRunService {
                         ? event.get("params")
                         : objectMapper.createObjectNode());
                     node.put("source", "app-engine");
+                    if (includeDetails && event.path("details").isObject()) {
+                        node.set("details", event.get("details"));
+                    }
                     events.add(node);
                 });
             }
@@ -288,6 +296,11 @@ public class TaskRunService {
                 event.getParams() == null ? Map.of() : event.getParams()
             ));
             node.put("source", "core");
+            if (includeDetails) {
+                node.set("details", objectMapper.valueToTree(
+                    event.getDetails() == null ? Map.of() : event.getDetails()
+                ));
+            }
             events.add(node);
         }
 
@@ -467,15 +480,16 @@ public class TaskRunService {
             return;
         }
 
+        Map<String, Object> details = errorDetails(cause);
         if (reason == InputPreparationFailure.APP_ENGINE_UNAVAILABLE) {
-            taskRunEventService.record(taskRun.get(), TaskRunEventCode.APP_ENGINE_UNAVAILABLE, Map.of());
+            taskRunEventService.record(taskRun.get(), TaskRunEventCode.APP_ENGINE_UNAVAILABLE, Map.of(), details);
             return;
         }
 
         Map<String, Object> params = new HashMap<>();
         params.put("name", parameterName);
         params.put("reason", reason.name());
-        taskRunEventService.record(taskRun.get(), TaskRunEventCode.INPUT_PREPARATION_FAILED, params);
+        taskRunEventService.record(taskRun.get(), TaskRunEventCode.INPUT_PREPARATION_FAILED, params, details);
 
         ObjectNode cancel = objectMapper.createObjectNode();
         cancel.put("desired", "FAILED");
@@ -485,6 +499,25 @@ public class TaskRunService {
         } catch (RuntimeException e) {
             log.warn("Could not cancel task run {}: {}", taskRunId, e.getMessage());
         }
+    }
+
+    private static Map<String, Object> errorDetails(Throwable cause) {
+        Map<String, Object> details = new HashMap<>();
+        Throwable root = cause;
+        while (root != null && root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        if (cause != null) {
+            details.put("error", cause.getClass().getSimpleName());
+            if (cause.getMessage() != null) {
+                details.put("message", cause.getMessage());
+            }
+        }
+        if (root != null && root != cause) {
+            details.put("cause", root.getClass().getSimpleName()
+                + (root.getMessage() == null ? "" : ": " + root.getMessage()));
+        }
+        return details;
     }
 
     private String prepareAndProvision(JsonNode json, Long projectId, UUID taskRunId, String parameterName)
@@ -817,10 +850,10 @@ public class TaskRunService {
                 Geometry parsedGeometry = geometryService.addOffset(geometry.value(), offset.getX(), offset.getY())
                     .orElseThrow(() -> new IllegalStateException("Invalid WKT geometry"));
                 annotationService.createAnnotation(annotationLayer, parsedGeometry.toString());
-                recordResultsImport(taskRun, geometry.parameterName(), true);
+                recordResultsImport(taskRun, geometry.parameterName(), null);
             } catch (RuntimeException e) {
                 log.warn("Could not import output '{}' of task run {}", geometry.parameterName(), taskRunId, e);
-                recordResultsImport(taskRun, geometry.parameterName(), false);
+                recordResultsImport(taskRun, geometry.parameterName(), e);
                 importFailed = true;
             }
         }
@@ -834,7 +867,7 @@ public class TaskRunService {
             try {
                 TaskRunLayer matchedLayer = layersByParameterName.get(geometryCollection.parameterName());
                 processGeometryValue(geometryCollection, annotationLayer, matchedLayer, 0);
-                recordResultsImport(taskRun, geometryCollection.parameterName(), true);
+                recordResultsImport(taskRun, geometryCollection.parameterName(), null);
             } catch (RuntimeException e) {
                 log.warn(
                     "Could not import output '{}' of task run {}",
@@ -842,7 +875,7 @@ public class TaskRunService {
                     taskRunId,
                     e
                 );
-                recordResultsImport(taskRun, geometryCollection.parameterName(), false);
+                recordResultsImport(taskRun, geometryCollection.parameterName(), e);
                 importFailed = true;
             }
         }
@@ -854,9 +887,17 @@ public class TaskRunService {
         return response;
     }
 
-    private void recordResultsImport(TaskRun taskRun, String parameterName, boolean success) {
-        TaskRunEventCode code = success ? TaskRunEventCode.RESULTS_IMPORTED : TaskRunEventCode.RESULTS_IMPORT_FAILED;
-        taskRunEventService.record(taskRun, code, Map.of("name", parameterName));
+    private void recordResultsImport(TaskRun taskRun, String parameterName, Exception failure) {
+        if (failure == null) {
+            taskRunEventService.record(taskRun, TaskRunEventCode.RESULTS_IMPORTED, Map.of("name", parameterName));
+            return;
+        }
+        taskRunEventService.record(
+            taskRun,
+            TaskRunEventCode.RESULTS_IMPORT_FAILED,
+            Map.of("name", parameterName),
+            errorDetails(failure)
+        );
     }
 
     public String getInputs(Long projectId, UUID taskRunId) {

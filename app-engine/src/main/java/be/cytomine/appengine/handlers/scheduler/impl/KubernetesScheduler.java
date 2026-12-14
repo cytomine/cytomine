@@ -350,7 +350,7 @@ public class KubernetesScheduler implements SchedulerHandler {
             kubernetesClient.pods().inNamespace(tasksNamespace).resource(podBuilder.build()).create();
         } catch (KubernetesClientException e) {
             log.error("Schedule: failed to create task pod for run {}", runId, e);
-            throw new SchedulingException("Task Pod failed to be scheduled on the cluster");
+            throw new SchedulingException("Task Pod failed to be scheduled on the cluster: " + e.getMessage());
         }
 
         log.info("Schedule: Task Pod queued for execution on the cluster");

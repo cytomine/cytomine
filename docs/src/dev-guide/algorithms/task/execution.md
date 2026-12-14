@@ -140,11 +140,13 @@ The **Logs** tab of a task run in the App Dashboard shows two sections:
 - **Activity**: the history of the run, from its creation to its end, recorded by the app engine and by core.
 - **App output**: what the task printed while it ran.
 
-Events are stored as a code with a few values, for example `TASK_FAILED` with `exitCode: 3`. The web UI translates each code into a sentence. Events never contain pod names, namespaces, internal addresses or error traces, so they can safely be shown to any user who can read the project.
+Events are stored as a code with a few values, for example `TASK_FAILED` with `exitCode: 3`. The web UI translates each code into a sentence. These values never contain pod names, namespaces, internal addresses or error traces, so they can safely be shown to any user who can read the project.
+
+Each event can also carry internal `details` for administrators, such as the pod and node names, the scheduler message, the container that failed with its exit reason and message, or the underlying error. Core only returns these details to Cytomine administrators, and the web UI shows them under the event. Every event, with its details, is also written to the app engine or core server logs.
 
 The run history is available from:
 
-- app engine: `GET /task-runs/{run_id}/events` and `GET /task-runs/{run_id}/logs?tail=<lines>`
+- app engine: `GET /task-runs/{run_id}/events?includeDetails=<true|false>` and `GET /task-runs/{run_id}/logs?tail=<lines>`
 - core: `GET /api/app-engine/project/{project}/task-runs/{run_id}/events`, which merges the app engine and core events in time order, and `GET /api/app-engine/project/{project}/task-runs/{run_id}/logs`
 
 When the task output cannot be read, for example because its pod was deleted, the logs endpoint returns `{"available": false, "content": ""}` instead of an error.

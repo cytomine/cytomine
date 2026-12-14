@@ -553,12 +553,17 @@ public class TaskRunController {
     }
 
     @GetMapping("/task-runs/{id}/events")
-    public List<RunEventResponse> getTaskRunEvents(@PathVariable UUID id) {
+    public List<RunEventResponse> getTaskRunEvents(
+        @PathVariable UUID id,
+        @RequestParam(value = "includeDetails", defaultValue = "false") boolean includeDetails
+    ) {
         log.info("GET /task-runs/{}/events", id);
         if (!runRepository.existsById(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, format(UNABLE_TO_FIND_RUN, id));
         }
 
-        return runEventService.getEvents(id).stream().map(RunEventResponse::from).toList();
+        return runEventService.getEvents(id).stream()
+            .map(event -> RunEventResponse.from(event, includeDetails))
+            .toList();
     }
 }

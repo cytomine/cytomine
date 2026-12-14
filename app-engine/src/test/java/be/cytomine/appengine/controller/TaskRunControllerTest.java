@@ -323,6 +323,26 @@ class TaskRunControllerTest {
     }
 
     @Test
+    void getRunEventsShouldOnlyIncludeDetailsWhenAsked() throws Exception {
+        UUID runId = randomUUID();
+        RunEvent failed = new RunEvent(
+            randomUUID(), runId, LocalDateTime.now(),
+            RunEventLevel.ERROR, RunEventCode.IMAGE_PULL_FAILED, Map.of(),
+            Map.of("reason", "ImagePullBackOff")
+        );
+        when(runRepository.existsById(runId)).thenReturn(true);
+        when(runEventService.getEvents(runId)).thenReturn(List.of(failed));
+
+        mockMvc.perform(get(baseUrl() + "/" + runId + "/events"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].details").doesNotExist());
+
+        mockMvc.perform(get(baseUrl() + "/" + runId + "/events").param("includeDetails", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].details.reason").value("ImagePullBackOff"));
+    }
+
+    @Test
     void getRunEventsShouldReturnNotFoundForUnknownRun() throws Exception {
         UUID runId = randomUUID();
         when(runRepository.existsById(runId)).thenReturn(false);

@@ -49,4 +49,8 @@ public class TaskRunEvent {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "params", columnDefinition = "jsonb")
     private Map<String, Object> params = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "details", columnDefinition = "jsonb")
+    private Map<String, Object> details = new HashMap<>();
 }

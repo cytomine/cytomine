@@ -4,9 +4,17 @@
     <b-loading :is-full-page="false" :active="run.events === undefined" />
     <ul v-if="events.length > 0" class="activity-list">
       <li v-for="(event, index) in events" :key="index" class="activity-item" :class="levelClass(event.level)">
-        <b-icon :icon="levelIcon(event.level)" size="is-small" :type="levelType(event.level)" />
-        <span class="activity-time">{{ formatTime(event.createdAt) }}</span>
-        <span class="activity-message">{{ message(event) }}</span>
+        <div class="activity-line">
+          <b-icon :icon="levelIcon(event.level)" size="is-small" :type="levelType(event.level)" />
+          <span class="activity-time">{{ formatTime(event.createdAt) }}</span>
+          <span class="activity-message">{{ message(event) }}</span>
+        </div>
+        <dl v-if="hasDetails(event)" class="activity-details">
+          <template v-for="(value, key) in event.details">
+            <dt :key="`${index}-${key}-key`">{{ key }}</dt>
+            <dd :key="`${index}-${key}-value`">{{ value }}</dd>
+          </template>
+        </dl>
       </li>
     </ul>
     <p v-else-if="run.events !== undefined" class="has-text-grey">{{ $t('app-engine.logs.no-history') }}</p>
@@ -59,6 +67,9 @@ export default {
     },
   },
   methods: {
+    hasDetails(event) {
+      return Boolean(event.details) && Object.keys(event.details).length > 0;
+    },
     message(event) {
       return formatEvent(event, this.$t.bind(this), this.$te.bind(this));
     },
@@ -138,11 +149,33 @@ export default {
 }
 
 .activity-item {
+  padding: 0.2rem 0;
+  font-size: 0.85rem;
+}
+
+.activity-line {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.2rem 0;
-  font-size: 0.85rem;
+}
+
+.activity-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0 0.75rem;
+  margin: 0.15rem 0 0.25rem 1.75rem;
+  font-family: monospace;
+  font-size: 0.75rem;
+  color: #7a7a7a;
+}
+
+.activity-details dt {
+  font-weight: 600;
+}
+
+.activity-details dd {
+  margin: 0;
+  word-break: break-word;
 }
 
 .activity-time {

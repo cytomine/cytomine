@@ -453,6 +453,13 @@ paths:
             type: string
             format: uuid
           description: The UUID of the task run
+        - in: query
+          name: includeDetails
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: Include internal details meant for administrators
       responses:
         '200':
           description: events of the task run, oldest first
@@ -1406,6 +1413,10 @@ components:
         params:
           type: object
           additionalProperties: true
+        details:
+          type: object
+          additionalProperties: true
+          description: internal details for administrators, only returned when requested
 
     task_run_logs:
       type: object

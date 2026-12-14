@@ -48,4 +48,19 @@ public class RunEvent {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "params", columnDefinition = "jsonb")
     private Map<String, Object> params = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "details", columnDefinition = "jsonb")
+    private Map<String, Object> details = new HashMap<>();
+
+    public RunEvent(
+        UUID id,
+        UUID runId,
+        LocalDateTime createdAt,
+        RunEventLevel level,
+        RunEventCode code,
+        Map<String, Object> params
+    ) {
+        this(id, runId, createdAt, level, code, params, new HashMap<>());
+    }
 }

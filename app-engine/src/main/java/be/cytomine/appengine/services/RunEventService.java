@@ -38,32 +38,43 @@ public class RunEventService {
     }
 
     public void record(UUID runId, RunEventCode code, Map<String, Object> params) {
+        record(runId, code, params, Map.of());
+    }
+
+    public void record(UUID runId, RunEventCode code, Map<String, Object> params, Map<String, Object> details) {
         if (runId == null || code == null) {
             return;
         }
 
         Map<String, Object> safeParams = params == null ? new HashMap<>() : new HashMap<>(params);
+        Map<String, Object> safeDetails = details == null ? new HashMap<>() : new HashMap<>(details);
         LocalDateTime createdAt = LocalDateTime.now();
-        logEvent(runId, code, safeParams);
+        logEvent(runId, code, safeParams, safeDetails);
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCompletion(int status) {
-                    save(runId, code, safeParams, createdAt);
+                    save(runId, code, safeParams, safeDetails, createdAt);
                 }
             });
             return;
         }
 
-        save(runId, code, safeParams, createdAt);
+        save(runId, code, safeParams, safeDetails, createdAt);
     }
 
     public List<RunEvent> getEvents(UUID runId) {
         return runEventRepository.findAllByRunIdOrderByCreatedAtAsc(runId);
     }
 
-    private void save(UUID runId, RunEventCode code, Map<String, Object> params, LocalDateTime createdAt) {
+    private void save(
+        UUID runId,
+        RunEventCode code,
+        Map<String, Object> params,
+        Map<String, Object> details,
+        LocalDateTime createdAt
+    ) {
         try {
             transactionTemplate.executeWithoutResult(status -> {
                 boolean alreadyRecorded = runEventRepository.findAllByRunIdAndCode(runId, code)
@@ -74,7 +85,7 @@ public class RunEventService {
                 }
 
                 runEventRepository.saveAndFlush(
-                    new RunEvent(UUID.randomUUID(), runId, createdAt, code.getLevel(), code, params)
+                    new RunEvent(UUID.randomUUID(), runId, createdAt, code.getLevel(), code, params, details)
                 );
             });
         } catch (RuntimeException e) {
@@ -82,11 +93,11 @@ public class RunEventService {
         }
     }
 
-    private void logEvent(UUID runId, RunEventCode code, Map<String, Object> params) {
+    private void logEvent(UUID runId, RunEventCode code, Map<String, Object> params, Map<String, Object> details) {
         switch (code.getLevel()) {
-            case ERROR -> log.error("Run {}: {} {}", runId, code, params);
-            case WARNING -> log.warn("Run {}: {} {}", runId, code, params);
-            default -> log.info("Run {}: {} {}", runId, code, params);
+            case ERROR -> log.error("Run {}: {} {} {}", runId, code, params, details);
+            case WARNING -> log.warn("Run {}: {} {} {}", runId, code, params, details);
+            default -> log.info("Run {}: {} {} {}", runId, code, params, details);
         }
     }
 

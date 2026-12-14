@@ -79,7 +79,11 @@ public class AsyncService {
                     taskRunEventService.record(
                         taskRun,
                         TaskRunEventCode.RESULTS_IMPORT_FAILED,
-                        Map.of("name", output.parameterName())
+                        Map.of("name", output.parameterName()),
+                        Map.of(
+                            "error", e.getClass().getSimpleName(),
+                            "message", String.valueOf(e.getMessage())
+                        )
                     );
                 }
             } else {

@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import io.fabric8.kubernetes.api.model.ContainerStateTerminated;
+import io.fabric8.kubernetes.api.model.ContainerStateWaiting;
 import io.fabric8.kubernetes.api.model.ContainerStatus;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodStatus;
@@ -78,7 +79,7 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         log.info("Pod Informer: pod {} deleted", pod.getMetadata().getName());
         if (updateRun(pod, TaskRunState.FAILED)) {
             UUID runId = getRunId(pod);
-            runEventService.record(runId, RunEventCode.RUN_STOPPED);
+            runEventService.record(runId, RunEventCode.RUN_STOPPED, Map.of(), details("pod", podName(pod)));
         }
     }
 
@@ -89,44 +90,64 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         }
 
         PodStatus status = pod.getStatus();
-        Optional<String> fatalReason = findFatalWaitingReason(status);
-        if (fatalReason.isPresent()) {
-            log.warn("Pod Informer: pod {} cannot start ({})", pod.getMetadata().getName(), fatalReason.get());
-            RunEventCode code = IMAGE_PULL_REASONS.contains(fatalReason.get())
+        Optional<ContainerStatus> fatal = findFatalWaitingContainer(status);
+        if (fatal.isPresent()) {
+            ContainerStateWaiting waiting = fatal.get().getState().getWaiting();
+            log.warn(
+                "Pod Informer: pod {} cannot start, container '{}' is waiting ({}: {})",
+                podName(pod),
+                fatal.get().getName(),
+                waiting.getReason(),
+                waiting.getMessage()
+            );
+            RunEventCode code = IMAGE_PULL_REASONS.contains(waiting.getReason())
                 ? RunEventCode.IMAGE_PULL_FAILED
                 : RunEventCode.CONTAINER_START_FAILED;
             if (updateRun(pod, TaskRunState.FAILED)) {
-                runEventService.record(run.getId(), code);
+                runEventService.record(run.getId(), code, Map.of(), details(
+                    "pod", podName(pod),
+                    "container", fatal.get().getName(),
+                    "image", fatal.get().getImage(),
+                    "reason", waiting.getReason(),
+                    "message", waiting.getMessage()
+                ));
                 deletePod(pod);
             }
             return;
         }
 
-        recordContainerEvents(run, status);
+        recordContainerEvents(run, pod, status);
 
         TaskRunState target = resolveState(status);
         if (target == null || !updateRun(pod, target)) {
             return;
         }
 
+        Map<String, Object> podDetails = details("pod", podName(pod), "node", nodeName(pod));
         switch (target) {
-            case QUEUED -> runEventService.record(run.getId(), RunEventCode.QUEUED);
-            case PENDING -> runEventService.record(run.getId(), RunEventCode.SCHEDULED);
-            case RUNNING -> runEventService.record(run.getId(), RunEventCode.STARTED);
-            case FAILED -> recordFailure(run, status);
+            case QUEUED -> runEventService.record(run.getId(), RunEventCode.QUEUED, Map.of(), podDetails);
+            case PENDING -> runEventService.record(run.getId(), RunEventCode.SCHEDULED, Map.of(), podDetails);
+            case RUNNING -> runEventService.record(run.getId(), RunEventCode.STARTED, Map.of(), podDetails);
+            case FAILED -> recordFailure(run, pod, status);
             default -> {
             }
         }
     }
 
-    private void recordContainerEvents(Run run, PodStatus status) {
+    private void recordContainerEvents(Run run, Pod pod, PodStatus status) {
         if (status == null) {
             return;
         }
 
         if (isUnschedulable(status)) {
-            log.warn("Pod Informer: run {} cannot be scheduled yet: {}", run.getId(), schedulingMessage(status));
-            runEventService.record(run.getId(), RunEventCode.WAITING_FOR_RESOURCES, requestedResources(run));
+            String schedulerMessage = schedulingMessage(status);
+            log.warn("Pod Informer: run {} cannot be scheduled yet: {}", run.getId(), schedulerMessage);
+            runEventService.record(
+                run.getId(),
+                RunEventCode.WAITING_FOR_RESOURCES,
+                requestedResources(run),
+                details("pod", podName(pod), "schedulerMessage", schedulerMessage)
+            );
         }
 
         Optional<ContainerStatus> failedInit = Optional.ofNullable(status.getInitContainerStatuses())
@@ -147,7 +168,13 @@ public class PodInformer implements ResourceEventHandler<Pod> {
                 terminated.getReason(),
                 terminated.getMessage()
             );
-            runEventService.record(run.getId(), RunEventCode.INPUT_TRANSFER_FAILED);
+            runEventService.record(run.getId(), RunEventCode.INPUT_TRANSFER_FAILED, Map.of(), details(
+                "pod", podName(pod),
+                "container", failedInit.get().getName(),
+                "exitCode", terminated.getExitCode(),
+                "reason", terminated.getReason(),
+                "message", terminated.getMessage()
+            ));
         }
 
         Optional.ofNullable(status.getContainerStatuses()).orElse(List.of())
@@ -156,10 +183,10 @@ public class PodInformer implements ResourceEventHandler<Pod> {
             .map(this::terminated)
             .filter(Objects::nonNull)
             .findFirst()
-            .ifPresent(terminated -> recordTaskTermination(run, terminated));
+            .ifPresent(terminated -> recordTaskTermination(run, pod, terminated));
     }
 
-    private void recordTaskTermination(Run run, ContainerStateTerminated terminated) {
+    private void recordTaskTermination(Run run, Pod pod, ContainerStateTerminated terminated) {
         log.info(
             "Pod Informer: run {} task container terminated with code {} ({}: {})",
             run.getId(),
@@ -167,23 +194,34 @@ public class PodInformer implements ResourceEventHandler<Pod> {
             terminated.getReason(),
             terminated.getMessage()
         );
+        Map<String, Object> terminationDetails = details(
+            "pod", podName(pod),
+            "reason", terminated.getReason(),
+            "message", terminated.getMessage()
+        );
         if ("OOMKilled".equals(terminated.getReason())) {
             Map<String, Object> params = new HashMap<>();
             params.put("ram", run.getTask() == null ? "" : String.valueOf(run.getTask().getRam()));
-            runEventService.record(run.getId(), RunEventCode.OUT_OF_MEMORY, params);
+            runEventService.record(run.getId(), RunEventCode.OUT_OF_MEMORY, params, terminationDetails);
             return;
         }
 
         Integer exitCode = terminated.getExitCode();
         Map<String, Object> params = Map.of("exitCode", exitCode == null ? -1 : exitCode);
         RunEventCode code = Objects.equals(exitCode, 0) ? RunEventCode.TASK_EXITED : RunEventCode.TASK_FAILED;
-        runEventService.record(run.getId(), code, params);
+        runEventService.record(run.getId(), code, params, terminationDetails);
     }
 
-    private void recordFailure(Run run, PodStatus status) {
+    private void recordFailure(Run run, Pod pod, PodStatus status) {
         String phase = status == null ? null : status.getPhase();
+        Map<String, Object> failureDetails = details(
+            "pod", podName(pod),
+            "phase", phase,
+            "reason", status == null ? null : status.getReason(),
+            "message", status == null ? null : status.getMessage()
+        );
         if ("Succeeded".equals(phase)) {
-            runEventService.record(run.getId(), RunEventCode.OUTPUTS_NOT_RECEIVED);
+            runEventService.record(run.getId(), RunEventCode.OUTPUTS_NOT_RECEIVED, Map.of(), failureDetails);
             return;
         }
 
@@ -191,8 +229,27 @@ public class PodInformer implements ResourceEventHandler<Pod> {
             .stream()
             .anyMatch(event -> event.getLevel() == RunEventLevel.ERROR);
         if (!explained) {
-            runEventService.record(run.getId(), RunEventCode.RUN_STOPPED);
+            runEventService.record(run.getId(), RunEventCode.RUN_STOPPED, Map.of(), failureDetails);
         }
+    }
+
+    private static Map<String, Object> details(Object... keysAndValues) {
+        Map<String, Object> details = new HashMap<>();
+        for (int i = 0; i + 1 < keysAndValues.length; i += 2) {
+            Object value = keysAndValues[i + 1];
+            if (value != null && !String.valueOf(value).isBlank()) {
+                details.put(String.valueOf(keysAndValues[i]), value);
+            }
+        }
+        return details;
+    }
+
+    private static String podName(Pod pod) {
+        return pod.getMetadata() == null ? null : pod.getMetadata().getName();
+    }
+
+    private static String nodeName(Pod pod) {
+        return pod.getSpec() == null ? null : pod.getSpec().getNodeName();
     }
 
     private Map<String, Object> requestedResources(Run run) {
@@ -256,7 +313,7 @@ public class PodInformer implements ResourceEventHandler<Pod> {
                 && value.equals(condition.getStatus()));
     }
 
-    private Optional<String> findFatalWaitingReason(PodStatus status) {
+    private Optional<ContainerStatus> findFatalWaitingContainer(PodStatus status) {
         if (status == null) {
             return Optional.empty();
         }
@@ -264,10 +321,13 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         return Stream.of(status.getInitContainerStatuses(), status.getContainerStatuses())
             .filter(Objects::nonNull)
             .flatMap(List::stream)
-            .map(ContainerStatus::getState)
-            .filter(state -> state != null && state.getWaiting() != null)
-            .map(state -> state.getWaiting().getReason())
-            .filter(reason -> IMAGE_PULL_REASONS.contains(reason) || CONTAINER_START_REASONS.contains(reason))
+            .filter(containerStatus -> {
+                if (containerStatus.getState() == null || containerStatus.getState().getWaiting() == null) {
+                    return false;
+                }
+                String reason = containerStatus.getState().getWaiting().getReason();
+                return IMAGE_PULL_REASONS.contains(reason) || CONTAINER_START_REASONS.contains(reason);
+            })
             .findFirst();
     }
 

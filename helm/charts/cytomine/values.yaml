@@ -277,7 +277,9 @@ app_engine:
     storageClassName:
   tasks_namespace:
   scheduler:
-    # Time a task run may wait before starting (ISO-8601 duration) before it is marked as FAILED
+    # Time a task run may wait to be placed on a node (ISO-8601 duration) before it is marked as FAILED
+    queueTimeout: PT5M
+    # Time a task run placed on a node may take to start (ISO-8601 duration) before it is marked as FAILED
     startTimeout: PT30M
     # How often task runs waiting to start are checked against startTimeout (ISO-8601 duration)
     timeoutCheckInterval: PT1M

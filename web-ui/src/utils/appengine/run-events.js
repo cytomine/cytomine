@@ -47,14 +47,6 @@ export function formatEvent(event, t, te) {
   return message;
 }
 
-export function lastError(events) {
-  if (!Array.isArray(events)) {
-    return null;
-  }
-
-  return [...events].reverse().find(event => event.level === EVENT_LEVELS.ERROR) ?? null;
-}
-
 const STARTED_CODES = new Set(['STARTED', 'TASK_EXITED', 'TASK_FAILED', 'OUT_OF_MEMORY']);
 
 export function hasStarted(events) {

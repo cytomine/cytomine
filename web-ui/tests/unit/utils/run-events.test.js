@@ -1,4 +1,4 @@
-import { formatDuration, formatEvent, hasStarted, lastError } from '@/utils/appengine/run-events';
+import { formatDuration, formatEvent, hasStarted } from '@/utils/appengine/run-events';
 
 const messages = {
   'app-engine.events.TASK_FAILED': 'App failed (exit code {exitCode})',
@@ -37,17 +37,15 @@ describe('run-events', () => {
     expect(formatEvent({ code: 'SOMETHING_NEW', params: {} }, t, te)).toBe('Unknown event');
   });
 
-  it('finds the last error and whether the app started', () => {
+  it('finds whether the app started', () => {
     const events = [
       { code: 'RUN_CREATED', level: 'INFO' },
       { code: 'INPUT_INVALID', level: 'ERROR' },
       { code: 'STARTED', level: 'INFO' },
       { code: 'TASK_FAILED', level: 'ERROR' },
     ];
-    expect(lastError(events).code).toBe('TASK_FAILED');
     expect(hasStarted(events)).toBe(true);
     expect(hasStarted([{ code: 'QUEUED' }])).toBe(false);
     expect(hasStarted([{ code: 'TASK_EXITED' }])).toBe(true);
-    expect(lastError(undefined)).toBeNull();
   });
 });

@@ -33,7 +33,6 @@
               <span class="tag" :class="stateClass(run.state)">
                 {{ run.state }}
               </span>
-              <p v-if="failureReason(run)" class="failure-reason">{{ failureReason(run) }}</p>
             </b-table-column>
 
             <b-table-column :label="$t('actions')" centered>
@@ -97,7 +96,6 @@ import Task from '@/utils/appengine/task';
 import TaskRun from '@/utils/appengine/task-run';
 import TaskRunActivity from '@/components/appengine/task-run/TaskRunActivity.vue';
 import TaskRunParametersTable from '@/components/appengine/task-run/TaskRunParametersTable.vue';
-import { formatEvent, lastError } from '@/utils/appengine/run-events';
 import { get } from '@/utils/store-helpers';
 import { formatDate } from '@/utils/date';
 
@@ -129,12 +127,6 @@ export default {
           return new TaskRun({ ...taskRun, project, user });
         })
       );
-
-      await Promise.all(
-        this.taskRuns
-          .filter(run => run.state === TaskRun.STATES.FAILED)
-          .map(run => run.fetchEvents())
-      );
     },
     async onDetailsOpen(taskRun) {
       this.$set(taskRun, '_activeTab', taskRun._activeTab ?? 0);
@@ -161,13 +153,6 @@ export default {
       };
 
       await Promise.all([loadInputs(), loadOutputs()]);
-    },
-    failureReason(run) {
-      if (run.state !== TaskRun.STATES.FAILED) {
-        return null;
-      }
-      const event = lastError(run.events);
-      return event ? formatEvent(event, this.$t.bind(this), this.$te.bind(this)) : null;
     },
     formatDate(date) {
       return formatDate(date, this.$i18n.locale);
@@ -211,12 +196,6 @@ export default {
 </script>
 
 <style>
-.failure-reason {
-  font-size: 0.75rem;
-  color: #cc0f35;
-  margin-top: 0.25rem;
-}
-
 .logs {
   font-size: 0.75rem;
   padding: 1rem;

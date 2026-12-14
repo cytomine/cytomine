@@ -218,28 +218,6 @@ describe('AppDashboardPage.vue', () => {
     });
   });
 
-  describe('failureReason', () => {
-    it('should show the last error of a failed run', () => {
-      const wrapper = createWrapper();
-      const run = makeTaskRun({
-        state: 'FAILED',
-        events: [
-          { code: 'STARTED', level: 'INFO', params: {} },
-          { code: 'TASK_FAILED', level: 'ERROR', params: { exitCode: 2 } },
-        ],
-      });
-
-      expect(wrapper.vm.failureReason(run)).toBe('app-engine.events.TASK_FAILED');
-    });
-
-    it('should not show a reason for runs that did not fail', () => {
-      const wrapper = createWrapper();
-      const run = makeTaskRun({ state: 'FINISHED', events: [{ code: 'TASK_FAILED', level: 'ERROR' }] });
-
-      expect(wrapper.vm.failureReason(run)).toBeNull();
-    });
-  });
-
   describe('formatDate', () => {
     it('should return formatted date string when given valid ISO date', () => {
       const wrapper = createWrapper();

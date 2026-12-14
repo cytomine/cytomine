@@ -55,6 +55,8 @@ export function lastError(events) {
   return [...events].reverse().find(event => event.level === EVENT_LEVELS.ERROR) ?? null;
 }
 
+const STARTED_CODES = new Set(['STARTED', 'TASK_EXITED', 'TASK_FAILED', 'OUT_OF_MEMORY']);
+
 export function hasStarted(events) {
-  return Array.isArray(events) && events.some(event => event.code === 'STARTED');
+  return Array.isArray(events) && events.some(event => STARTED_CODES.has(event.code));
 }

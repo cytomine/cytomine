@@ -47,6 +47,7 @@ describe('run-events', () => {
     expect(lastError(events).code).toBe('TASK_FAILED');
     expect(hasStarted(events)).toBe(true);
     expect(hasStarted([{ code: 'QUEUED' }])).toBe(false);
+    expect(hasStarted([{ code: 'TASK_EXITED' }])).toBe(true);
     expect(lastError(undefined)).toBeNull();
   });
 });

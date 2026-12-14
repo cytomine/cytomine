@@ -116,25 +116,29 @@ public class PodInformer implements ResourceEventHandler<Pod> {
             return;
         }
 
-        recordContainerEvents(run, pod, status);
-
         TaskRunState target = resolveState(status);
-        if (target == null || !updateRun(pod, target)) {
-            return;
+        boolean failing = target == TaskRunState.FAILED;
+        boolean startRecorded = run.getState() == TaskRunState.RUNNING;
+        if (target != null && !failing && updateRun(pod, target)) {
+            startRecorded = startRecorded || target == TaskRunState.RUNNING;
+            Map<String, Object> podDetails = details("pod", podName(pod), "node", nodeName(pod));
+            switch (target) {
+                case QUEUED -> runEventService.record(run.getId(), RunEventCode.QUEUED, Map.of(), podDetails);
+                case PENDING -> runEventService.record(run.getId(), RunEventCode.SCHEDULED, Map.of(), podDetails);
+                case RUNNING -> runEventService.record(run.getId(), RunEventCode.STARTED, Map.of(), podDetails);
+                default -> {
+                }
+            }
         }
 
-        Map<String, Object> podDetails = details("pod", podName(pod), "node", nodeName(pod));
-        switch (target) {
-            case QUEUED -> runEventService.record(run.getId(), RunEventCode.QUEUED, Map.of(), podDetails);
-            case PENDING -> runEventService.record(run.getId(), RunEventCode.SCHEDULED, Map.of(), podDetails);
-            case RUNNING -> runEventService.record(run.getId(), RunEventCode.STARTED, Map.of(), podDetails);
-            case FAILED -> recordFailure(run, pod, status);
-            default -> {
-            }
+        recordContainerEvents(run, pod, status, startRecorded);
+
+        if (failing && updateRun(pod, TaskRunState.FAILED)) {
+            recordFailure(run, pod, status);
         }
     }
 
-    private void recordContainerEvents(Run run, Pod pod, PodStatus status) {
+    private void recordContainerEvents(Run run, Pod pod, PodStatus status, boolean startRecorded) {
         if (status == null) {
             return;
         }
@@ -183,10 +187,18 @@ public class PodInformer implements ResourceEventHandler<Pod> {
             .map(this::terminated)
             .filter(Objects::nonNull)
             .findFirst()
-            .ifPresent(terminated -> recordTaskTermination(run, pod, terminated));
+            .ifPresent(terminated -> recordTaskTermination(run, pod, terminated, startRecorded));
     }
 
-    private void recordTaskTermination(Run run, Pod pod, ContainerStateTerminated terminated) {
+    private void recordTaskTermination(Run run, Pod pod, ContainerStateTerminated terminated, boolean startRecorded) {
+        if (!startRecorded) {
+            runEventService.record(
+                run.getId(),
+                RunEventCode.STARTED,
+                Map.of(),
+                details("pod", podName(pod), "node", nodeName(pod))
+            );
+        }
         log.info(
             "Pod Informer: run {} task container terminated with code {} ({}: {})",
             run.getId(),

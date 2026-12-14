@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
@@ -120,6 +121,8 @@ public class TaskProvisioningService {
     private final ChecksumRepository checksumRepository;
 
     private final RunEventService runEventService;
+
+    private static final Pattern CANCEL_REASON_PATTERN = Pattern.compile("^[A-Z][A-Z_]{0,63}$");
 
     @Value("${storage.base-path}")
     private String basePath;
@@ -339,7 +342,7 @@ public class TaskProvisioningService {
             AppEngineError error = ErrorBuilder.buildParamRelatedError(
                 ErrorCode.STORAGE_STORING_INPUT_FAILED,
                 provision.get("parameterName").asText(),
-                e.getMessage()
+                "the input could not be stored"
             );
             throw new ProvisioningException(error);
         }
@@ -1103,8 +1106,25 @@ public class TaskProvisioningService {
             case PROVISIONED -> updateToProvisioned(run);
             case RUNNING -> run(run);
             case FINISHED -> updateToFinished(run);
+            case FAILED -> cancel(run, state.reason());
             default -> throw new ProvisioningException(ErrorBuilder.build(ErrorCode.UNKNOWN_STATE));
         };
+    }
+
+    private StateAction cancel(Run run, String reason) throws ProvisioningException {
+        log.info("Cancelling Run: validating state...");
+        if (run.getState() != TaskRunState.CREATED && run.getState() != TaskRunState.PROVISIONED) {
+            AppEngineError error = ErrorBuilder.build(ErrorCode.INTERNAL_INVALID_TASK_RUN_STATE);
+            throw new ProvisioningException(error);
+        }
+
+        run.setState(TaskRunState.FAILED);
+        runRepository.saveAndFlush(run);
+        String safeReason = reason != null && CANCEL_REASON_PATTERN.matcher(reason).matches() ? reason : "UNKNOWN";
+        runEventService.record(run.getId(), RunEventCode.CANCELLED, Map.of("reason", safeReason));
+        log.info("Cancelling Run: updated Run state to FAILED");
+
+        return createStateAction(run, TaskRunState.FAILED);
     }
 
     private StateAction createStateAction(Run run, TaskRunState state) {

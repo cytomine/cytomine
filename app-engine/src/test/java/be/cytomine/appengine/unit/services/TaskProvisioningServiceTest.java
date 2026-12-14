@@ -696,6 +696,61 @@ public class TaskProvisioningServiceTest {
         verify(runEventService).record(localRun.getId(), RunEventCode.SCHEDULING_FAILED);
     }
 
+    @DisplayName("Cancel a provisioned run and record the reason")
+    @Test
+    public void updateRunStateShouldCancelProvisionedRun() throws Exception {
+        Run localRun = TaskUtils.createTestRun(false);
+        localRun.setTask(TaskUtils.createTestTask(false));
+        localRun.setState(TaskRunState.PROVISIONED);
+        when(runRepository.findById(localRun.getId())).thenReturn(Optional.of(localRun));
+
+        StateAction result = taskProvisioningService.updateRunState(
+            localRun.getId().toString(),
+            new State(TaskRunState.FAILED, "INPUT_PREPARATION_FAILED")
+        );
+
+        assertEquals(TaskRunState.FAILED, result.resource().state());
+        assertEquals(TaskRunState.FAILED, localRun.getState());
+        verify(runEventService).record(
+            localRun.getId(),
+            RunEventCode.CANCELLED,
+            java.util.Map.of("reason", "INPUT_PREPARATION_FAILED")
+        );
+    }
+
+    @DisplayName("Replace a cancel reason that is not a known code")
+    @Test
+    public void updateRunStateShouldSanitizeCancelReason() throws Exception {
+        Run localRun = TaskUtils.createTestRun(false);
+        localRun.setTask(TaskUtils.createTestTask(false));
+        localRun.setState(TaskRunState.CREATED);
+        when(runRepository.findById(localRun.getId())).thenReturn(Optional.of(localRun));
+
+        taskProvisioningService.updateRunState(
+            localRun.getId().toString(),
+            new State(TaskRunState.FAILED, "<script>alert(1)</script>")
+        );
+
+        verify(runEventService).record(localRun.getId(), RunEventCode.CANCELLED, java.util.Map.of("reason", "UNKNOWN"));
+    }
+
+    @DisplayName("Refuse to cancel a run that was already submitted")
+    @Test
+    public void updateRunStateShouldNotCancelSubmittedRun() {
+        Run localRun = TaskUtils.createTestRun(false);
+        localRun.setState(TaskRunState.QUEUED);
+        when(runRepository.findById(localRun.getId())).thenReturn(Optional.of(localRun));
+
+        assertThrows(
+            ProvisioningException.class,
+            () -> taskProvisioningService.updateRunState(
+                localRun.getId().toString(),
+                new State(TaskRunState.FAILED, "INPUT_PREPARATION_FAILED")
+            )
+        );
+        assertEquals(TaskRunState.QUEUED, localRun.getState());
+    }
+
     @DisplayName("Failed to update the run state and throw 'ProvisioningException'")
     @Test
     public void updateRunStateShouldThrowProvisioningException() {

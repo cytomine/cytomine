@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -33,6 +34,8 @@ import be.cytomine.appengine.dto.inputs.task.State;
 import be.cytomine.appengine.dto.inputs.task.StateAction;
 import be.cytomine.appengine.dto.inputs.task.TaskRunParameterValue;
 import be.cytomine.appengine.dto.inputs.task.TaskRunResponse;
+import be.cytomine.appengine.dto.responses.RunEventResponse;
+import be.cytomine.appengine.dto.responses.RunLogsResponse;
 import be.cytomine.appengine.dto.responses.errors.AppEngineError;
 import be.cytomine.appengine.dto.responses.errors.ErrorBuilder;
 import be.cytomine.appengine.dto.responses.errors.ErrorCode;
@@ -44,8 +47,10 @@ import be.cytomine.appengine.handlers.SchedulerHandler;
 import be.cytomine.appengine.models.task.ParameterType;
 import be.cytomine.appengine.models.task.Run;
 import be.cytomine.appengine.repositories.RunRepository;
+import be.cytomine.appengine.services.RunEventService;
 import be.cytomine.appengine.services.RunService;
 import be.cytomine.appengine.services.TaskProvisioningService;
+import be.cytomine.appengine.states.TaskRunState;
 
 import static java.lang.String.format;
 
@@ -57,6 +62,14 @@ public class TaskRunController {
 
     public static final String UNABLE_TO_FIND_RUN = "Unable to find run with id: %s";
 
+    private static final int MAX_TAIL_LINES = 10000;
+
+    private static final Set<TaskRunState> LOGS_STATES = Set.of(
+        TaskRunState.RUNNING,
+        TaskRunState.FINISHED,
+        TaskRunState.FAILED
+    );
+
     private final RunRepository runRepository;
 
     private final RunService runService;
@@ -64,6 +77,8 @@ public class TaskRunController {
     private final SchedulerHandler schedulerHandler;
 
     private final TaskProvisioningService taskRunService;
+
+    private final RunEventService runEventService;
 
     @DeleteMapping("/task-runs/{id}")
     public void deleteTaskRun(@PathVariable UUID id) {
@@ -520,10 +535,30 @@ public class TaskRunController {
     }
 
     @GetMapping("/task-runs/{id}/logs")
-    public String getTaskRunLogs(@PathVariable UUID id) throws SchedulingException {
+    public RunLogsResponse getTaskRunLogs(
+        @PathVariable UUID id,
+        @RequestParam(value = "tail", required = false) Integer tail
+    ) {
         log.info("GET /task-runs/{}/logs", id);
         Run run = runRepository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, format(UNABLE_TO_FIND_RUN, id)));
-        return schedulerHandler.getRunLogs(run);
+        if (!LOGS_STATES.contains(run.getState())) {
+            return RunLogsResponse.unavailable();
+        }
+
+        Integer tailLines = tail == null ? null : Math.max(1, Math.min(tail, MAX_TAIL_LINES));
+        return schedulerHandler.getRunLogs(run, tailLines)
+            .map(content -> new RunLogsResponse(true, content))
+            .orElseGet(RunLogsResponse::unavailable);
+    }
+
+    @GetMapping("/task-runs/{id}/events")
+    public List<RunEventResponse> getTaskRunEvents(@PathVariable UUID id) {
+        log.info("GET /task-runs/{}/events", id);
+        if (!runRepository.existsById(id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, format(UNABLE_TO_FIND_RUN, id));
+        }
+
+        return runEventService.getEvents(id).stream().map(RunEventResponse::from).toList();
     }
 }

@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
@@ -24,6 +25,7 @@ import io.fabric8.kubernetes.api.model.Volume;
 import io.fabric8.kubernetes.api.model.VolumeBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientException;
+import io.fabric8.kubernetes.client.dsl.ContainerResource;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -411,25 +413,20 @@ public class KubernetesScheduler implements SchedulerHandler {
     }
 
     @Override
-    public String getRunLogs(Run run) throws SchedulingException {
+    public Optional<String> getRunLogs(Run run, Integer tailLines) {
         String taskName = run.getTask().getName().toLowerCase().replaceAll("[^a-zA-Z0-9]", "");
         String podName = taskName + "-" + run.getId();
 
         try {
-            return kubernetesClient.pods()
+            ContainerResource container = kubernetesClient.pods()
                 .inNamespace(tasksNamespace)
                 .withName(podName)
-                .inContainer("task")
-                .getLog(true);
+                .inContainer("task");
+            String logs = tailLines == null ? container.getLog() : container.tailingLines(tailLines).getLog();
+            return Optional.ofNullable(logs);
         } catch (KubernetesClientException e) {
-            log.error("Failed to get pod '{}' logs for run '{}'", podName, run.getId(), e);
-            String errorMessage = String.format(
-                "Failed to get pod '%s' logs for run '%s': %s",
-                podName,
-                run.getId(),
-                e.getMessage()
-            );
-            throw new SchedulingException(errorMessage);
+            log.warn("Failed to get pod '{}' logs for run '{}': {}", podName, run.getId(), e.getMessage());
+            return Optional.empty();
         }
     }
 }

@@ -58,6 +58,11 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         "CreateContainerError"
     );
 
+    private static final Set<String> START_FAILURE_REASONS = Set.of(
+        "StartError",
+        "ContainerCannotRun"
+    );
+
     private final RunRepository runRepository;
 
     private final KubernetesClient kubernetesClient;
@@ -118,27 +123,24 @@ public class PodInformer implements ResourceEventHandler<Pod> {
 
         TaskRunState target = resolveState(status);
         boolean failing = target == TaskRunState.FAILED;
-        boolean startRecorded = run.getState() == TaskRunState.RUNNING;
         if (target != null && !failing && updateRun(pod, target)) {
-            startRecorded = startRecorded || target == TaskRunState.RUNNING;
             Map<String, Object> podDetails = details("pod", podName(pod), "node", nodeName(pod));
             switch (target) {
                 case QUEUED -> runEventService.record(run.getId(), RunEventCode.QUEUED, Map.of(), podDetails);
                 case PENDING -> runEventService.record(run.getId(), RunEventCode.SCHEDULED, Map.of(), podDetails);
-                case RUNNING -> runEventService.record(run.getId(), RunEventCode.STARTED, Map.of(), podDetails);
                 default -> {
                 }
             }
         }
 
-        recordContainerEvents(run, pod, status, startRecorded);
+        recordContainerEvents(run, pod, status);
 
         if (failing && updateRun(pod, TaskRunState.FAILED)) {
             recordFailure(run, pod, status);
         }
     }
 
-    private void recordContainerEvents(Run run, Pod pod, PodStatus status, boolean startRecorded) {
+    private void recordContainerEvents(Run run, Pod pod, PodStatus status) {
         if (status == null) {
             return;
         }
@@ -181,24 +183,53 @@ public class PodInformer implements ResourceEventHandler<Pod> {
             ));
         }
 
-        Optional.ofNullable(status.getContainerStatuses()).orElse(List.of())
+        Optional<ContainerStatus> task = Optional.ofNullable(status.getContainerStatuses()).orElse(List.of())
             .stream()
             .filter(containerStatus -> TASK_CONTAINER.equals(containerStatus.getName()))
-            .map(this::terminated)
-            .filter(Objects::nonNull)
-            .findFirst()
-            .ifPresent(terminated -> recordTaskTermination(run, pod, terminated, startRecorded));
+            .findFirst();
+        if (task.isEmpty() || task.get().getState() == null) {
+            return;
+        }
+
+        if (task.get().getState().getRunning() != null) {
+            recordStarted(run, pod);
+            return;
+        }
+
+        ContainerStateTerminated terminated = terminated(task.get());
+        if (terminated != null) {
+            recordTaskTermination(run, pod, terminated);
+        }
     }
 
-    private void recordTaskTermination(Run run, Pod pod, ContainerStateTerminated terminated, boolean startRecorded) {
-        if (!startRecorded) {
-            runEventService.record(
+    private void recordStarted(Run run, Pod pod) {
+        runEventService.record(
+            run.getId(),
+            RunEventCode.STARTED,
+            Map.of(),
+            details("pod", podName(pod), "node", nodeName(pod))
+        );
+    }
+
+    private void recordTaskTermination(Run run, Pod pod, ContainerStateTerminated terminated) {
+        if (START_FAILURE_REASONS.contains(terminated.getReason())) {
+            log.warn(
+                "Pod Informer: run {} task container could not start ({}: {})",
                 run.getId(),
-                RunEventCode.STARTED,
-                Map.of(),
-                details("pod", podName(pod), "node", nodeName(pod))
+                terminated.getReason(),
+                terminated.getMessage()
             );
+            runEventService.record(run.getId(), RunEventCode.CONTAINER_START_FAILED, Map.of(), details(
+                "pod", podName(pod),
+                "container", TASK_CONTAINER,
+                "exitCode", terminated.getExitCode(),
+                "reason", terminated.getReason(),
+                "message", terminated.getMessage()
+            ));
+            return;
         }
+
+        recordStarted(run, pod);
         log.info(
             "Pod Informer: run {} task container terminated with code {} ({}: {})",
             run.getId(),

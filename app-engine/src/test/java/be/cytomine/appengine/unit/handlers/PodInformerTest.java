@@ -106,6 +106,16 @@ public class PodInformerTest {
             .build();
     }
 
+    private PodStatus runningTask() {
+        return new PodStatusBuilder()
+            .withPhase("Running")
+            .withContainerStatuses(List.of(new ContainerStatusBuilder()
+                .withName("task")
+                .withNewState().withNewRunning().endRunning().endState()
+                .build()))
+            .build();
+    }
+
     private void givenRunInState(TaskRunState state) {
         run.setState(state);
         when(runRepository.findById(run.getId())).thenReturn(Optional.of(run));
@@ -160,12 +170,12 @@ public class PodInformerTest {
         verify(runEventService).record(eq(run.getId()), eq(RunEventCode.SCHEDULED), eq(Map.of()), anyMap());
     }
 
-    @DisplayName("Set RUNNING and record it when the pod is running")
+    @DisplayName("Set RUNNING and record the start when the app container runs")
     @Test
     public void onUpdateShouldSetRunning() {
         givenRunInState(TaskRunState.PENDING);
 
-        podInformer.onUpdate(pod(phase("Pending")), pod(phase("Running")));
+        podInformer.onUpdate(pod(phase("Pending")), pod(runningTask()));
 
         assertEquals(TaskRunState.RUNNING, run.getState());
         verify(runEventService).record(eq(run.getId()), eq(RunEventCode.STARTED), eq(Map.of()), anyMap());
@@ -234,6 +244,39 @@ public class PodInformerTest {
             eq(Map.of("exitCode", 0)),
             anyMap()
         );
+    }
+
+    @DisplayName("Record that the app could not start instead of a start and a failure")
+    @Test
+    public void onUpdateShouldRecordStartFailure() {
+        givenRunInState(TaskRunState.PENDING);
+        PodStatus status = new PodStatusBuilder()
+            .withPhase("Running")
+            .withContainerStatuses(List.of(terminatedTask(128, "StartError")))
+            .build();
+
+        podInformer.onUpdate(pod(phase("Pending")), pod(status));
+
+        assertEquals(TaskRunState.RUNNING, run.getState());
+        verify(runEventService).record(
+            eq(run.getId()),
+            eq(RunEventCode.CONTAINER_START_FAILED),
+            eq(Map.of()),
+            anyMap()
+        );
+        verify(runEventService, never()).record(eq(run.getId()), eq(RunEventCode.STARTED), anyMap(), anyMap());
+        verify(runEventService, never()).record(eq(run.getId()), eq(RunEventCode.TASK_FAILED), anyMap(), anyMap());
+    }
+
+    @DisplayName("Do not record a start when only the helper containers run")
+    @Test
+    public void onUpdateShouldNotRecordStartWithoutAppContainer() {
+        givenRunInState(TaskRunState.PENDING);
+
+        podInformer.onUpdate(pod(phase("Pending")), pod(phase("Running")));
+
+        assertEquals(TaskRunState.RUNNING, run.getState());
+        verify(runEventService, never()).record(eq(run.getId()), eq(RunEventCode.STARTED), anyMap(), anyMap());
     }
 
     @DisplayName("Record a task failure with its exit code")
@@ -369,7 +412,7 @@ public class PodInformerTest {
         when(runRepository.saveAndFlush(stale))
             .thenThrow(new ObjectOptimisticLockingFailureException(Run.class, run.getId()));
 
-        podInformer.onUpdate(pod(phase("Pending")), pod(phase("Running")));
+        podInformer.onUpdate(pod(phase("Pending")), pod(runningTask()));
 
         verify(runRepository).saveAndFlush(fresh);
         assertEquals(TaskRunState.RUNNING, fresh.getState());

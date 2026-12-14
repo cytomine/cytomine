@@ -25,15 +25,21 @@ import be.cytomine.appengine.states.TaskRunState;
 @RequiredArgsConstructor
 public class RunTimeoutMonitor {
 
-    private static final Set<TaskRunState> WAITING_STATES = Set.of(
+    private static final Set<TaskRunState> QUEUE_STATES = Set.of(
         TaskRunState.QUEUING,
-        TaskRunState.QUEUED,
+        TaskRunState.QUEUED
+    );
+
+    private static final Set<TaskRunState> START_STATES = Set.of(
         TaskRunState.PENDING
     );
 
     private final RunRepository runRepository;
 
     private final SchedulerHandler schedulerHandler;
+
+    @Value("${scheduler.run.queue-timeout:PT5M}")
+    private Duration queueTimeout;
 
     @Value("${scheduler.run.start-timeout:PT30M}")
     private Duration startTimeout;
@@ -42,15 +48,21 @@ public class RunTimeoutMonitor {
         fixedDelayString = "${scheduler.run.timeout-check-interval:PT1M}",
         initialDelayString = "${scheduler.run.timeout-check-interval:PT1M}"
     )
-    public void failRunsStuckBeforeStart() {
-        LocalDateTime cutoff = LocalDateTime.now().minus(startTimeout);
-        List<Run> staleRuns = runRepository.findStaleRuns(WAITING_STATES, cutoff);
+    public void failStaleRuns() {
+        failRunsWaitingLongerThan(QUEUE_STATES, queueTimeout);
+        failRunsWaitingLongerThan(START_STATES, startTimeout);
+    }
+
+    private void failRunsWaitingLongerThan(Set<TaskRunState> states, Duration timeout) {
+        LocalDateTime cutoff = LocalDateTime.now().minus(timeout);
+        List<Run> staleRuns = runRepository.findStaleRuns(states, cutoff);
 
         for (Run run : staleRuns) {
             log.warn(
-                "Run Timeout Monitor: run {} did not start within {}, marking as FAILED",
+                "Run Timeout Monitor: run {} stayed in {} longer than {}, marking as FAILED",
                 run.getId(),
-                startTimeout
+                run.getState(),
+                timeout
             );
 
             try {

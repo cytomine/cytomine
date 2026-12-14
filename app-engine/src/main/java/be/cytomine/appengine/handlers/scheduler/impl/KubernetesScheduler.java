@@ -41,6 +41,7 @@ import be.cytomine.appengine.handlers.scheduler.impl.utils.PodInformer;
 import be.cytomine.appengine.models.task.Run;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.repositories.RunRepository;
+import be.cytomine.appengine.services.RunEventService;
 
 @Service
 @Slf4j
@@ -52,6 +53,8 @@ public class KubernetesScheduler implements SchedulerHandler {
     private final KubernetesClient kubernetesClient;
 
     private final RunRepository runRepository;
+
+    private final RunEventService runEventService;
 
     @Value("${scheduler.registry-advertised-url}")
     private String registryAdvertisedUrl;
@@ -373,7 +376,7 @@ public class KubernetesScheduler implements SchedulerHandler {
         }
 
         log.info("Monitor: add informer to the cluster");
-        podInformer = new PodInformer(runRepository, kubernetesClient);
+        podInformer = new PodInformer(runRepository, kubernetesClient, runEventService);
         kubernetesClient.pods().inNamespace(tasksNamespace).inform(podInformer).run();
         log.info("Monitor: informer added");
     }

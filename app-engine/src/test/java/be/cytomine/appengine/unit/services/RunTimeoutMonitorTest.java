@@ -3,6 +3,7 @@ package be.cytomine.appengine.unit.services;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -20,7 +21,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import be.cytomine.appengine.handlers.SchedulerHandler;
 import be.cytomine.appengine.models.task.Run;
 import be.cytomine.appengine.repositories.RunRepository;
+import be.cytomine.appengine.services.RunEventService;
 import be.cytomine.appengine.services.RunTimeoutMonitor;
+import be.cytomine.appengine.states.RunEventCode;
 import be.cytomine.appengine.states.TaskRunState;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,6 +46,9 @@ public class RunTimeoutMonitorTest {
 
     @Mock
     private SchedulerHandler schedulerHandler;
+
+    @Mock
+    private RunEventService runEventService;
 
     @InjectMocks
     private RunTimeoutMonitor runTimeoutMonitor;
@@ -87,6 +93,8 @@ public class RunTimeoutMonitorTest {
         verify(runRepository).saveAndFlush(pending);
         verify(schedulerHandler).deleteRun(queued);
         verify(schedulerHandler).deleteRun(pending);
+        verify(runEventService).record(queued.getId(), RunEventCode.QUEUE_TIMEOUT, Map.of("timeout", "PT5M"));
+        verify(runEventService).record(pending.getId(), RunEventCode.START_TIMEOUT, Map.of("timeout", "PT30M"));
     }
 
     @DisplayName("Skip a run that was updated concurrently")

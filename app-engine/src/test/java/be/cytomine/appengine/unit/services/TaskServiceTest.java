@@ -36,6 +36,7 @@ import be.cytomine.appengine.models.task.Run;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.repositories.RunRepository;
 import be.cytomine.appengine.repositories.TaskRepository;
+import be.cytomine.appengine.services.RunEventService;
 import be.cytomine.appengine.services.RunService;
 import be.cytomine.appengine.services.TaskService;
 import be.cytomine.appengine.services.TaskValidationService;
@@ -81,6 +82,9 @@ public class TaskServiceTest {
 
     @Mock
     private TaskValidationService taskValidationService;
+
+    @Mock
+    private RunEventService runEventService;
 
     @InjectMocks
     private TaskService taskService;

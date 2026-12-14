@@ -1,10 +1,12 @@
 package be.cytomine.appengine.unit.handlers;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import io.fabric8.kubernetes.api.model.ContainerStatus;
 import io.fabric8.kubernetes.api.model.ContainerStatusBuilder;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
@@ -26,14 +28,20 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import be.cytomine.appengine.handlers.scheduler.impl.utils.PodInformer;
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEvent;
+import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.repositories.RunRepository;
+import be.cytomine.appengine.services.RunEventService;
+import be.cytomine.appengine.states.RunEventCode;
+import be.cytomine.appengine.states.RunEventLevel;
 import be.cytomine.appengine.states.TaskRunState;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +52,9 @@ public class PodInformerTest {
 
     @Mock
     private RunRepository runRepository;
+
+    @Mock
+    private RunEventService runEventService;
 
     @Mock
     private KubernetesClient kubernetesClient;
@@ -63,8 +74,12 @@ public class PodInformerTest {
 
     @BeforeEach
     public void setUp() {
-        podInformer = new PodInformer(runRepository, kubernetesClient);
-        run = new Run(UUID.randomUUID(), TaskRunState.QUEUING, null);
+        podInformer = new PodInformer(runRepository, kubernetesClient, runEventService);
+        Task task = new Task();
+        task.setCpus(2);
+        task.setRam("4Gi");
+        task.setGpus(0);
+        run = new Run(UUID.randomUUID(), TaskRunState.QUEUING, task);
     }
 
     private Pod pod(PodStatus status) {
@@ -82,12 +97,19 @@ public class PodInformerTest {
         return new PodStatusBuilder().withPhase(phase).build();
     }
 
+    private ContainerStatus terminatedTask(int exitCode, String reason) {
+        return new ContainerStatusBuilder()
+            .withName("task")
+            .withNewState().withNewTerminated().withExitCode(exitCode).withReason(reason).endTerminated().endState()
+            .build();
+    }
+
     private void givenRunInState(TaskRunState state) {
         run.setState(state);
         when(runRepository.findById(run.getId())).thenReturn(Optional.of(run));
     }
 
-    @DisplayName("Set QUEUED when the pod is accepted but not yet scheduled on a node")
+    @DisplayName("Set QUEUED and record it when the pod is accepted but not yet scheduled")
     @Test
     public void onAddShouldSetQueued() {
         givenRunInState(TaskRunState.QUEUING);
@@ -97,9 +119,29 @@ public class PodInformerTest {
         assertEquals(TaskRunState.QUEUED, run.getState());
         assertNotNull(run.getLastStateTransitionAt());
         verify(runRepository).saveAndFlush(run);
+        verify(runEventService).record(run.getId(), RunEventCode.QUEUED);
     }
 
-    @DisplayName("Set PENDING when the pod is scheduled on a node")
+    @DisplayName("Record the requested resources when no node can take the pod")
+    @Test
+    public void onUpdateShouldRecordWaitingForResources() {
+        givenRunInState(TaskRunState.QUEUED);
+        PodStatus status = new PodStatusBuilder()
+            .withPhase("Pending")
+            .withConditions(new PodConditionBuilder()
+                .withType("PodScheduled").withStatus("False").withReason("Unschedulable").build())
+            .build();
+
+        podInformer.onUpdate(pod(phase("Pending")), pod(status));
+
+        verify(runEventService).record(
+            run.getId(),
+            RunEventCode.WAITING_FOR_RESOURCES,
+            Map.of("cpus", 2, "ram", "4Gi", "gpus", 0)
+        );
+    }
+
+    @DisplayName("Set PENDING and record it when the pod is scheduled on a node")
     @Test
     public void onUpdateShouldSetPendingWhenScheduled() {
         givenRunInState(TaskRunState.QUEUED);
@@ -111,9 +153,10 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Pending")), pod(status));
 
         assertEquals(TaskRunState.PENDING, run.getState());
+        verify(runEventService).record(run.getId(), RunEventCode.SCHEDULED);
     }
 
-    @DisplayName("Set RUNNING when the pod is running")
+    @DisplayName("Set RUNNING and record it when the pod is running")
     @Test
     public void onUpdateShouldSetRunning() {
         givenRunInState(TaskRunState.PENDING);
@@ -121,6 +164,7 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Pending")), pod(phase("Running")));
 
         assertEquals(TaskRunState.RUNNING, run.getState());
+        verify(runEventService).record(run.getId(), RunEventCode.STARTED);
     }
 
     @DisplayName("Never move a run backwards")
@@ -134,7 +178,7 @@ public class PodInformerTest {
         verify(runRepository, never()).saveAndFlush(any());
     }
 
-    @DisplayName("Never change a run in a final state")
+    @DisplayName("Never change or record anything for a run in a final state")
     @Test
     public void onUpdateShouldIgnoreFinalRuns() {
         givenRunInState(TaskRunState.FINISHED);
@@ -143,19 +187,93 @@ public class PodInformerTest {
 
         assertEquals(TaskRunState.FINISHED, run.getState());
         verify(runRepository, never()).saveAndFlush(any());
+        verify(runEventService, never()).record(any(), any());
+        verify(runEventService, never()).record(any(), any(), anyMap());
     }
 
-    @DisplayName("Set FAILED when the pod failed")
+    @DisplayName("Record the exit code when the task container ends successfully")
     @Test
-    public void onUpdateShouldSetFailedWhenPodFailed() {
+    public void onUpdateShouldRecordTaskExit() {
         givenRunInState(TaskRunState.RUNNING);
+        PodStatus status = new PodStatusBuilder()
+            .withPhase("Running")
+            .withContainerStatuses(List.of(terminatedTask(0, "Completed")))
+            .build();
+
+        podInformer.onUpdate(pod(phase("Running")), pod(status));
+
+        verify(runEventService).record(run.getId(), RunEventCode.TASK_EXITED, Map.of("exitCode", 0));
+    }
+
+    @DisplayName("Record a task failure with its exit code")
+    @Test
+    public void onUpdateShouldRecordTaskFailure() {
+        givenRunInState(TaskRunState.RUNNING);
+        PodStatus status = new PodStatusBuilder()
+            .withPhase("Running")
+            .withContainerStatuses(List.of(terminatedTask(3, "Error")))
+            .build();
+
+        podInformer.onUpdate(pod(phase("Running")), pod(status));
+
+        verify(runEventService).record(run.getId(), RunEventCode.TASK_FAILED, Map.of("exitCode", 3));
+    }
+
+    @DisplayName("Record out of memory with the task memory limit")
+    @Test
+    public void onUpdateShouldRecordOutOfMemory() {
+        givenRunInState(TaskRunState.RUNNING);
+        PodStatus status = new PodStatusBuilder()
+            .withPhase("Running")
+            .withContainerStatuses(List.of(terminatedTask(137, "OOMKilled")))
+            .build();
+
+        podInformer.onUpdate(pod(phase("Running")), pod(status));
+
+        verify(runEventService).record(run.getId(), RunEventCode.OUT_OF_MEMORY, Map.of("ram", "4Gi"));
+    }
+
+    @DisplayName("Record an input transfer failure when an init container fails")
+    @Test
+    public void onUpdateShouldRecordInputTransferFailure() {
+        givenRunInState(TaskRunState.PENDING);
+        PodStatus status = new PodStatusBuilder()
+            .withPhase("Failed")
+            .withInitContainerStatuses(List.of(new ContainerStatusBuilder()
+                .withName("inputs-provisioning")
+                .withNewState().withNewTerminated().withExitCode(6).endTerminated().endState()
+                .build()))
+            .build();
+        RunEvent recorded = new RunEvent(
+            UUID.randomUUID(),
+            run.getId(),
+            LocalDateTime.now(),
+            RunEventLevel.ERROR,
+            RunEventCode.INPUT_TRANSFER_FAILED,
+            Map.of()
+        );
+        when(runEventService.getEvents(run.getId())).thenReturn(List.of(recorded));
+
+        podInformer.onUpdate(pod(phase("Pending")), pod(status));
+
+        assertEquals(TaskRunState.FAILED, run.getState());
+        verify(runEventService).record(run.getId(), RunEventCode.INPUT_TRANSFER_FAILED);
+        verify(runEventService, never()).record(run.getId(), RunEventCode.RUN_STOPPED);
+    }
+
+    @DisplayName("Record a generic stop when the pod failed without a known reason")
+    @Test
+    public void onUpdateShouldRecordRunStoppedWhenPodFailedWithoutReason() {
+        givenRunInState(TaskRunState.RUNNING);
+        when(runEventService.getEvents(run.getId())).thenReturn(List.of());
 
         podInformer.onUpdate(pod(phase("Running")), pod(phase("Failed")));
 
         assertEquals(TaskRunState.FAILED, run.getState());
+        verify(runEventService).record(run.getId(), RunEventCode.RUN_STOPPED);
     }
 
-    @DisplayName("Set FAILED when the pod succeeded without the outputs being received")
+    @DisplayName("Record missing outputs when the pod succeeded without the outputs being received")
     @Test
     public void onUpdateShouldSetFailedWhenPodSucceededWithoutOutputs() {
         givenRunInState(TaskRunState.RUNNING);
@@ -163,9 +281,10 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Running")), pod(phase("Succeeded")));
 
         assertEquals(TaskRunState.FAILED, run.getState());
+        verify(runEventService).record(run.getId(), RunEventCode.OUTPUTS_NOT_RECEIVED);
     }
 
-    @DisplayName("Set FAILED and delete the pod when the task image cannot be pulled")
+    @DisplayName("Fail, record and delete the pod when the task image cannot be pulled")
     @Test
     public void onUpdateShouldFailAndDeletePodOnImagePullBackOff() {
         givenRunInState(TaskRunState.PENDING);
@@ -176,7 +295,6 @@ public class PodInformerTest {
                 .withNewState().withNewWaiting().withReason("ImagePullBackOff").endWaiting().endState()
                 .build()))
             .build();
-
         when(kubernetesClient.pods()).thenReturn(podOperation);
         when(podOperation.inNamespace(NAMESPACE)).thenReturn(namespacedPodOperation);
         when(namespacedPodOperation.withName("task-" + run.getId())).thenReturn(podResource);
@@ -184,10 +302,11 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Pending")), pod(status));
 
         assertEquals(TaskRunState.FAILED, run.getState());
+        verify(runEventService).record(run.getId(), RunEventCode.IMAGE_PULL_FAILED);
         verify(podResource).delete();
     }
 
-    @DisplayName("Set FAILED when the pod is deleted before the run ends")
+    @DisplayName("Fail and record when the pod is deleted before the run ends")
     @Test
     public void onDeleteShouldSetFailed() {
         givenRunInState(TaskRunState.RUNNING);
@@ -195,22 +314,25 @@ public class PodInformerTest {
         podInformer.onDelete(pod(phase("Running")), false);
 
         assertEquals(TaskRunState.FAILED, run.getState());
+        verify(runEventService).record(run.getId(), RunEventCode.RUN_STOPPED);
     }
 
     @DisplayName("Retry when the run was updated concurrently")
     @Test
     public void onUpdateShouldRetryOnOptimisticLockingFailure() {
+        Run current = new Run(run.getId(), TaskRunState.QUEUED, null);
         Run stale = new Run(run.getId(), TaskRunState.QUEUED, null);
         Run fresh = new Run(run.getId(), TaskRunState.PENDING, null);
-        when(runRepository.findById(run.getId())).thenReturn(Optional.of(stale), Optional.of(fresh));
+        when(runRepository.findById(run.getId()))
+            .thenReturn(Optional.of(current), Optional.of(stale), Optional.of(fresh));
         when(runRepository.saveAndFlush(stale))
             .thenThrow(new ObjectOptimisticLockingFailureException(Run.class, run.getId()));
 
         podInformer.onUpdate(pod(phase("Pending")), pod(phase("Running")));
 
-        verify(runRepository, times(2)).findById(run.getId());
         verify(runRepository).saveAndFlush(fresh);
         assertEquals(TaskRunState.RUNNING, fresh.getState());
+        verify(runEventService).record(eq(run.getId()), eq(RunEventCode.STARTED));
     }
 
     @DisplayName("Ignore pods without a run id label")

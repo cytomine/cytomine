@@ -51,8 +51,10 @@ import be.cytomine.appengine.repositories.RunRepository;
 import be.cytomine.appengine.repositories.TypePersistenceRepository;
 import be.cytomine.appengine.repositories.file.FilePersistenceRepository;
 import be.cytomine.appengine.repositories.integer.IntegerPersistenceRepository;
+import be.cytomine.appengine.services.RunEventService;
 import be.cytomine.appengine.services.TaskProvisioningService;
 import be.cytomine.appengine.services.TaskService;
+import be.cytomine.appengine.states.RunEventCode;
 import be.cytomine.appengine.states.TaskRunState;
 import be.cytomine.appengine.utils.AppEngineApplicationContext;
 import be.cytomine.appengine.utils.TaskUtils;
@@ -89,6 +91,9 @@ public class TaskProvisioningServiceTest {
 
     @Mock
     private TaskService taskService;
+
+    @Mock
+    private RunEventService runEventService;
 
     @InjectMocks
     private TaskProvisioningService taskProvisioningService;
@@ -687,6 +692,8 @@ public class TaskProvisioningServiceTest {
         );
         assertEquals(TaskRunState.FAILED, localRun.getState());
         verify(runRepository, times(2)).saveAndFlush(localRun);
+        verify(runEventService).record(localRun.getId(), RunEventCode.RUN_SUBMITTED);
+        verify(runEventService).record(localRun.getId(), RunEventCode.SCHEDULING_FAILED);
     }
 
     @DisplayName("Failed to update the run state and throw 'ProvisioningException'")

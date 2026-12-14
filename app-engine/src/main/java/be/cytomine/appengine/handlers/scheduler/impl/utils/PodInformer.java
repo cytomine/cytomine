@@ -1,5 +1,6 @@
 package be.cytomine.appengine.handlers.scheduler.impl.utils;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -8,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import io.fabric8.kubernetes.api.model.ContainerStateTerminated;
 import io.fabric8.kubernetes.api.model.ContainerStatus;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodStatus;
@@ -20,7 +22,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.repositories.RunRepository;
+import be.cytomine.appengine.services.RunEventService;
+import be.cytomine.appengine.states.RunEventCode;
+import be.cytomine.appengine.states.RunEventLevel;
 import be.cytomine.appengine.states.TaskRunState;
 
 @Slf4j
@@ -29,6 +35,8 @@ public class PodInformer implements ResourceEventHandler<Pod> {
 
     private static final int MAX_ATTEMPTS = 3;
 
+    private static final String TASK_CONTAINER = "task";
+
     private static final Map<TaskRunState, Integer> SCHEDULER_STATES_ORDER = Map.of(
         TaskRunState.QUEUING, 0,
         TaskRunState.QUEUED, 1,
@@ -36,10 +44,15 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         TaskRunState.RUNNING, 3
     );
 
-    private static final Set<String> FATAL_WAITING_REASONS = Set.of(
+    private static final Set<TaskRunState> FINAL_STATES = Set.of(TaskRunState.FINISHED, TaskRunState.FAILED);
+
+    private static final Set<String> IMAGE_PULL_REASONS = Set.of(
         "ImagePullBackOff",
         "InvalidImageName",
-        "ErrImageNeverPull",
+        "ErrImageNeverPull"
+    );
+
+    private static final Set<String> CONTAINER_START_REASONS = Set.of(
         "CreateContainerConfigError",
         "CreateContainerError"
     );
@@ -47,6 +60,8 @@ public class PodInformer implements ResourceEventHandler<Pod> {
     private final RunRepository runRepository;
 
     private final KubernetesClient kubernetesClient;
+
+    private final RunEventService runEventService;
 
     @Override
     public void onAdd(Pod pod) {
@@ -61,52 +76,158 @@ public class PodInformer implements ResourceEventHandler<Pod> {
     @Override
     public void onDelete(Pod pod, boolean deletedFinalStateUnknown) {
         log.info("Pod Informer: pod {} deleted", pod.getMetadata().getName());
-        updateRun(pod, TaskRunState.FAILED);
+        if (updateRun(pod, TaskRunState.FAILED)) {
+            UUID runId = getRunId(pod);
+            runEventService.record(runId, RunEventCode.RUN_STOPPED);
+        }
     }
 
     private void handle(Pod pod) {
-        Optional<String> fatalReason = findFatalWaitingReason(pod);
+        Run run = getRun(pod);
+        if (run == null || FINAL_STATES.contains(run.getState())) {
+            return;
+        }
+
+        PodStatus status = pod.getStatus();
+        Optional<String> fatalReason = findFatalWaitingReason(status);
         if (fatalReason.isPresent()) {
             log.warn("Pod Informer: pod {} cannot start ({})", pod.getMetadata().getName(), fatalReason.get());
+            RunEventCode code = IMAGE_PULL_REASONS.contains(fatalReason.get())
+                ? RunEventCode.IMAGE_PULL_FAILED
+                : RunEventCode.CONTAINER_START_FAILED;
             if (updateRun(pod, TaskRunState.FAILED)) {
+                runEventService.record(run.getId(), code);
                 deletePod(pod);
             }
             return;
         }
 
-        TaskRunState target = resolveState(pod);
-        if (target != null) {
-            updateRun(pod, target);
+        recordContainerEvents(run, status);
+
+        TaskRunState target = resolveState(status);
+        if (target == null || !updateRun(pod, target)) {
+            return;
+        }
+
+        switch (target) {
+            case QUEUED -> runEventService.record(run.getId(), RunEventCode.QUEUED);
+            case PENDING -> runEventService.record(run.getId(), RunEventCode.SCHEDULED);
+            case RUNNING -> runEventService.record(run.getId(), RunEventCode.STARTED);
+            case FAILED -> recordFailure(run, status);
+            default -> {
+            }
         }
     }
 
-    private TaskRunState resolveState(Pod pod) {
-        PodStatus status = pod.getStatus();
+    private void recordContainerEvents(Run run, PodStatus status) {
+        if (status == null) {
+            return;
+        }
+
+        if (isUnschedulable(status)) {
+            runEventService.record(run.getId(), RunEventCode.WAITING_FOR_RESOURCES, requestedResources(run));
+        }
+
+        boolean initFailed = Optional.ofNullable(status.getInitContainerStatuses()).orElse(List.of())
+            .stream()
+            .map(this::terminated)
+            .anyMatch(terminated -> terminated != null && !Objects.equals(terminated.getExitCode(), 0));
+        if (initFailed) {
+            runEventService.record(run.getId(), RunEventCode.INPUT_TRANSFER_FAILED);
+        }
+
+        Optional.ofNullable(status.getContainerStatuses()).orElse(List.of())
+            .stream()
+            .filter(containerStatus -> TASK_CONTAINER.equals(containerStatus.getName()))
+            .map(this::terminated)
+            .filter(Objects::nonNull)
+            .findFirst()
+            .ifPresent(terminated -> recordTaskTermination(run, terminated));
+    }
+
+    private void recordTaskTermination(Run run, ContainerStateTerminated terminated) {
+        if ("OOMKilled".equals(terminated.getReason())) {
+            Map<String, Object> params = new HashMap<>();
+            params.put("ram", run.getTask() == null ? "" : String.valueOf(run.getTask().getRam()));
+            runEventService.record(run.getId(), RunEventCode.OUT_OF_MEMORY, params);
+            return;
+        }
+
+        Integer exitCode = terminated.getExitCode();
+        Map<String, Object> params = Map.of("exitCode", exitCode == null ? -1 : exitCode);
+        RunEventCode code = Objects.equals(exitCode, 0) ? RunEventCode.TASK_EXITED : RunEventCode.TASK_FAILED;
+        runEventService.record(run.getId(), code, params);
+    }
+
+    private void recordFailure(Run run, PodStatus status) {
+        String phase = status == null ? null : status.getPhase();
+        if ("Succeeded".equals(phase)) {
+            runEventService.record(run.getId(), RunEventCode.OUTPUTS_NOT_RECEIVED);
+            return;
+        }
+
+        boolean explained = runEventService.getEvents(run.getId())
+            .stream()
+            .anyMatch(event -> event.getLevel() == RunEventLevel.ERROR);
+        if (!explained) {
+            runEventService.record(run.getId(), RunEventCode.RUN_STOPPED);
+        }
+    }
+
+    private Map<String, Object> requestedResources(Run run) {
+        Map<String, Object> params = new HashMap<>();
+        Task task = run.getTask();
+        if (task != null) {
+            params.put("cpus", task.getCpus());
+            params.put("ram", String.valueOf(task.getRam()));
+            params.put("gpus", task.getGpus());
+        }
+        return params;
+    }
+
+    private ContainerStateTerminated terminated(ContainerStatus containerStatus) {
+        if (containerStatus.getState() == null) {
+            return null;
+        }
+        return containerStatus.getState().getTerminated();
+    }
+
+    private TaskRunState resolveState(PodStatus status) {
         String phase = status == null ? null : status.getPhase();
         if (phase == null) {
             return TaskRunState.QUEUED;
         }
 
         return switch (phase) {
-            case "Pending" -> isScheduled(status) ? TaskRunState.PENDING : TaskRunState.QUEUED;
+            case "Pending" -> hasScheduledCondition(status, "True") ? TaskRunState.PENDING : TaskRunState.QUEUED;
             case "Running" -> TaskRunState.RUNNING;
             case "Succeeded", "Failed", "Unknown" -> TaskRunState.FAILED;
             default -> null;
         };
     }
 
-    private boolean isScheduled(PodStatus status) {
+    private boolean isUnschedulable(PodStatus status) {
         if (status.getConditions() == null) {
             return false;
         }
 
         return status.getConditions().stream()
             .anyMatch(condition -> "PodScheduled".equals(condition.getType())
-                && "True".equals(condition.getStatus()));
+                && "False".equals(condition.getStatus())
+                && "Unschedulable".equals(condition.getReason()));
     }
 
-    private Optional<String> findFatalWaitingReason(Pod pod) {
-        PodStatus status = pod.getStatus();
+    private boolean hasScheduledCondition(PodStatus status, String value) {
+        if (status.getConditions() == null) {
+            return false;
+        }
+
+        return status.getConditions().stream()
+            .anyMatch(condition -> "PodScheduled".equals(condition.getType())
+                && value.equals(condition.getStatus()));
+    }
+
+    private Optional<String> findFatalWaitingReason(PodStatus status) {
         if (status == null) {
             return Optional.empty();
         }
@@ -117,7 +238,7 @@ public class PodInformer implements ResourceEventHandler<Pod> {
             .map(ContainerStatus::getState)
             .filter(state -> state != null && state.getWaiting() != null)
             .map(state -> state.getWaiting().getReason())
-            .filter(FATAL_WAITING_REASONS::contains)
+            .filter(reason -> IMAGE_PULL_REASONS.contains(reason) || CONTAINER_START_REASONS.contains(reason))
             .findFirst();
     }
 
@@ -159,24 +280,30 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         return true;
     }
 
-    private Run getRun(Pod pod) {
+    private UUID getRunId(Pod pod) {
         Map<String, String> labels = pod.getMetadata().getLabels();
         String runId = labels == null ? null : labels.get("runId");
         if (runId == null) {
             return null;
         }
 
-        UUID id;
         try {
-            id = UUID.fromString(runId);
+            return UUID.fromString(runId);
         } catch (IllegalArgumentException e) {
             log.warn("Pod Informer: invalid run id {} on pod {}", runId, pod.getMetadata().getName());
+            return null;
+        }
+    }
+
+    private Run getRun(Pod pod) {
+        UUID id = getRunId(pod);
+        if (id == null) {
             return null;
         }
 
         Optional<Run> run = runRepository.findById(id);
         if (run.isEmpty()) {
-            log.warn("Pod Informer: run {} not found", runId);
+            log.warn("Pod Informer: run {} not found", id);
             return null;
         }
 

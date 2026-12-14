@@ -27,12 +27,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationContext;
 
 import be.cytomine.appengine.dto.handlers.filestorage.Storage;
+import be.cytomine.appengine.dto.handlers.scheduler.Schedule;
 import be.cytomine.appengine.dto.inputs.task.State;
 import be.cytomine.appengine.dto.inputs.task.StateAction;
 import be.cytomine.appengine.dto.inputs.task.TaskRunParameterValue;
 import be.cytomine.appengine.dto.inputs.task.TaskRunResponse;
 import be.cytomine.appengine.exceptions.FileStorageException;
 import be.cytomine.appengine.exceptions.ProvisioningException;
+import be.cytomine.appengine.exceptions.SchedulingException;
 import be.cytomine.appengine.handlers.SchedulerHandler;
 import be.cytomine.appengine.handlers.StorageData;
 import be.cytomine.appengine.handlers.StorageHandler;
@@ -664,6 +666,27 @@ public class TaskProvisioningServiceTest {
         assertEquals(TaskRunState.QUEUING, result.resource().state());
         verify(runRepository, times(1)).findById(localRun.getId());
         verify(runRepository, times(1)).saveAndFlush(any(Run.class));
+    }
+
+    @DisplayName("Set the run state to FAILED when the scheduler cannot schedule the run")
+    @Test
+    public void updateRunStateShouldSetFailedWhenSchedulingFails() throws Exception {
+        Task localTask = TaskUtils.createTestTask(false);
+        localTask.setMatches(new ArrayList<>());
+        Run localRun = TaskUtils.createTestRun(false);
+        localRun.setTask(localTask);
+        localRun.setState(TaskRunState.PROVISIONED);
+        State desiredState = new State(TaskRunState.RUNNING);
+
+        when(runRepository.findById(localRun.getId())).thenReturn(Optional.of(localRun));
+        when(schedulerHandler.schedule(any(Schedule.class))).thenThrow(new SchedulingException("unavailable"));
+
+        assertThrows(
+            SchedulingException.class,
+            () -> taskProvisioningService.updateRunState(localRun.getId().toString(), desiredState)
+        );
+        assertEquals(TaskRunState.FAILED, localRun.getState());
+        verify(runRepository, times(2)).saveAndFlush(localRun);
     }
 
     @DisplayName("Failed to update the run state and throw 'ProvisioningException'")

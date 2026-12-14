@@ -48,6 +48,13 @@ public class Run extends BaseEntity {
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     private Set<TypePersistence> provisions;
 
+    public void setState(TaskRunState state) {
+        if (this.state != state) {
+            this.lastStateTransitionAt = LocalDateTime.now();
+        }
+        this.state = state;
+    }
+
     public Run(UUID taskRunId, TaskRunState taskRunState, Task task) {
         super();
         this.id = taskRunId;

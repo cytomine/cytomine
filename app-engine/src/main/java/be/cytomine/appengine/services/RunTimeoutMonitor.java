@@ -36,6 +36,11 @@ public class RunTimeoutMonitor {
         TaskRunState.PENDING
     );
 
+    private static final Set<TaskRunState> LAUNCH_STATES = Set.of(
+        TaskRunState.CREATED,
+        TaskRunState.PROVISIONED
+    );
+
     private final RunRepository runRepository;
 
     private final SchedulerHandler schedulerHandler;
@@ -48,16 +53,25 @@ public class RunTimeoutMonitor {
     @Value("${scheduler.run.start-timeout:PT30M}")
     private Duration startTimeout;
 
+    @Value("${scheduler.run.launch-timeout:PT1H}")
+    private Duration launchTimeout;
+
     @Scheduled(
         fixedDelayString = "${scheduler.run.timeout-check-interval:PT1M}",
         initialDelayString = "${scheduler.run.timeout-check-interval:PT1M}"
     )
     public void failStaleRuns() {
-        failRunsWaitingLongerThan(QUEUE_STATES, queueTimeout, RunEventCode.QUEUE_TIMEOUT);
-        failRunsWaitingLongerThan(START_STATES, startTimeout, RunEventCode.START_TIMEOUT);
+        failRunsWaitingLongerThan(QUEUE_STATES, queueTimeout, RunEventCode.QUEUE_TIMEOUT, true);
+        failRunsWaitingLongerThan(START_STATES, startTimeout, RunEventCode.START_TIMEOUT, true);
+        failRunsWaitingLongerThan(LAUNCH_STATES, launchTimeout, RunEventCode.LAUNCH_TIMEOUT, false);
     }
 
-    private void failRunsWaitingLongerThan(Set<TaskRunState> states, Duration timeout, RunEventCode reason) {
+    private void failRunsWaitingLongerThan(
+        Set<TaskRunState> states,
+        Duration timeout,
+        RunEventCode reason,
+        boolean hasPod
+    ) {
         LocalDateTime cutoff = LocalDateTime.now().minus(timeout);
         List<Run> staleRuns = runRepository.findStaleRuns(states, cutoff);
 
@@ -77,6 +91,10 @@ public class RunTimeoutMonitor {
                 continue;
             }
             runEventService.record(run.getId(), reason, Map.of("timeout", timeout.toString()));
+
+            if (!hasPod) {
+                continue;
+            }
 
             try {
                 schedulerHandler.deleteRun(run);

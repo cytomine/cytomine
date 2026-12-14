@@ -6,9 +6,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -37,12 +36,12 @@ public class RunEvent {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "level", nullable = false, updatable = false)
+    @Convert(converter = RunEventLevelConverter.class)
+    @Column(name = "level", nullable = false, updatable = false, length = 16)
     private RunEventLevel level;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "code", nullable = false, updatable = false)
+    @Convert(converter = RunEventCodeConverter.class)
+    @Column(name = "code", nullable = false, updatable = false, length = 64)
     private RunEventCode code;
 
     @JdbcTypeCode(SqlTypes.JSON)

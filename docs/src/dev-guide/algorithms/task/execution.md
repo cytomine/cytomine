@@ -125,10 +125,13 @@ When deploying on multiple machines app-engine and task might run on different n
 
 A task run that cannot start, for example because no node has enough free resources or a node is under disk pressure, is marked as `FAILED` after a timeout instead of waiting forever. Its pod is deleted.
 
+A run that was created but never started, for example because its launch was abandoned or the app engine could not be reached while its inputs were sent, is also marked as `FAILED` after a timeout.
+
 | Environment variable | Helm value | Default | Description |
 |---|---|---|---|
 | `SCHEDULER_RUN_QUEUE_TIMEOUT` | `app_engine.scheduler.queueTimeout` | `PT5M` | Maximum time a run can wait to be placed on a node (`QUEUING` or `QUEUED` state) |
 | `SCHEDULER_RUN_START_TIMEOUT` | `app_engine.scheduler.startTimeout` | `PT30M` | Maximum time a run placed on a node can take to start, e.g. while the task image is pulled (`PENDING` state) |
+| `SCHEDULER_RUN_LAUNCH_TIMEOUT` | `app_engine.scheduler.launchTimeout` | `PT1H` | Maximum time a created run can wait to be started (`CREATED` or `PROVISIONED` state), e.g. when a launch was abandoned |
 | `SCHEDULER_RUN_TIMEOUT_CHECK_INTERVAL` | `app_engine.scheduler.timeoutCheckInterval` | `PT1M` | How often runs are checked against these timeouts |
 
 Durations use the ISO-8601 format (`PT5M`, `PT1H`) or the short format (`5m`, `1h`).
@@ -179,6 +182,7 @@ When the task output cannot be read, for example because its pod was deleted, th
 | `OUTPUTS_NOT_RECEIVED` | The task ended but its outputs were not received | |
 | `QUEUE_TIMEOUT` | No node became available in time | `timeout` |
 | `START_TIMEOUT` | The task did not start in time | `timeout` |
+| `LAUNCH_TIMEOUT` | The run was created but never started in time | `timeout` |
 | `RUN_STOPPED` | The run stopped unexpectedly | |
 | `CANCELLED` | The run was cancelled before it was submitted | `reason` |
 | `FINISHED` | The run finished | |

@@ -41,6 +41,8 @@ public class RunTimeoutMonitorTest {
 
     private static final Set<TaskRunState> START_STATES = Set.of(TaskRunState.PENDING);
 
+    private static final Set<TaskRunState> LAUNCH_STATES = Set.of(TaskRunState.CREATED, TaskRunState.PROVISIONED);
+
     @Mock
     private RunRepository runRepository;
 
@@ -57,6 +59,7 @@ public class RunTimeoutMonitorTest {
     public void setUp() {
         ReflectionTestUtils.setField(runTimeoutMonitor, "queueTimeout", Duration.ofMinutes(5));
         ReflectionTestUtils.setField(runTimeoutMonitor, "startTimeout", Duration.ofMinutes(30));
+        ReflectionTestUtils.setField(runTimeoutMonitor, "launchTimeout", Duration.ofHours(1));
     }
 
     @DisplayName("Use the queue timeout for queued runs and the start timeout for pending runs")
@@ -109,5 +112,21 @@ public class RunTimeoutMonitorTest {
         runTimeoutMonitor.failStaleRuns();
 
         verify(schedulerHandler, never()).deleteRun(queued);
+    }
+
+    @DisplayName("Fail runs that were never started without trying to delete a pod")
+    @Test
+    public void failStaleRunsShouldFailRunsNeverStarted() throws Exception {
+        Run created = new Run(UUID.randomUUID(), TaskRunState.CREATED, null);
+        when(runRepository.findStaleRuns(eq(QUEUE_STATES), any())).thenReturn(List.of());
+        when(runRepository.findStaleRuns(eq(START_STATES), any())).thenReturn(List.of());
+        when(runRepository.findStaleRuns(eq(LAUNCH_STATES), any())).thenReturn(List.of(created));
+
+        runTimeoutMonitor.failStaleRuns();
+
+        assertEquals(TaskRunState.FAILED, created.getState());
+        verify(runRepository).saveAndFlush(created);
+        verify(runEventService).record(created.getId(), RunEventCode.LAUNCH_TIMEOUT, Map.of("timeout", "PT1H"));
+        verify(schedulerHandler, never()).deleteRun(any());
     }
 }

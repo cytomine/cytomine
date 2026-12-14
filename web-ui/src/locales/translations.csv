@@ -86,6 +86,7 @@ app-engine.events.INPUT_INVALID,Input '{name}' was rejected,L'entrée '{name}' a
 app-engine.events.INPUT_PREPARATION_FAILED,Input '{name}' could not be prepared,L'entrée '{name}' n'a pas pu être préparée,No se pudo preparar la entrada '{name}',Invoer '{name}' kon niet worden voorbereid
 app-engine.events.INPUT_PROVISIONED,Input '{name}' received,Entrée '{name}' reçue,Entrada '{name}' recibida,Invoer '{name}' ontvangen
 app-engine.events.INPUT_TRANSFER_FAILED,The inputs could not be transferred to the app,Les entrées n'ont pas pu être transmises à l'application,No se pudieron transferir las entradas a la aplicación,De invoer kon niet naar de app worden overgebracht
+app-engine.events.LAUNCH_TIMEOUT,The run was never started ({timeout}),L'exécution n'a jamais été lancée ({timeout}),La ejecución nunca se inició ({timeout}),De uitvoering is nooit gestart ({timeout})
 app-engine.events.OUTPUTS_NOT_RECEIVED,The app ended but its results were not received,L'application s'est terminée mais ses résultats n'ont pas été reçus,La aplicación terminó pero no se recibieron sus resultados,De app is gestopt maar de resultaten zijn niet ontvangen
 app-engine.events.OUTPUTS_RECEIVED,Results received,Résultats reçus,Resultados recibidos,Resultaten ontvangen
 app-engine.events.OUTPUTS_REJECTED,The results do not match what the app declares,Les résultats ne correspondent pas à ce que l'application déclare,Los resultados no coinciden con lo que declara la aplicación,De resultaten komen niet overeen met wat de app aangeeft

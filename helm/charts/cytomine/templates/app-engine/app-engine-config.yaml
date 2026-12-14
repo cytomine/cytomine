@@ -17,4 +17,5 @@ data:
   SCHEDULER_TASKS_RUNNER_IMAGE: {{ .Values.images.tasks_runner_image }}
   SCHEDULER_RUN_QUEUE_TIMEOUT: {{ .Values.app_engine.scheduler.queueTimeout | quote }}
   SCHEDULER_RUN_START_TIMEOUT: {{ .Values.app_engine.scheduler.startTimeout | quote }}
+  SCHEDULER_RUN_LAUNCH_TIMEOUT: {{ .Values.app_engine.scheduler.launchTimeout | quote }}
   SCHEDULER_RUN_TIMEOUT_CHECK_INTERVAL: {{ .Values.app_engine.scheduler.timeoutCheckInterval | quote }}

@@ -30,6 +30,7 @@ public enum RunEventCode {
     OUTPUTS_NOT_RECEIVED(RunEventLevel.ERROR),
     QUEUE_TIMEOUT(RunEventLevel.ERROR),
     START_TIMEOUT(RunEventLevel.ERROR),
+    LAUNCH_TIMEOUT(RunEventLevel.ERROR),
     RUN_STOPPED(RunEventLevel.ERROR),
     CANCELLED(RunEventLevel.ERROR),
     FINISHED(RunEventLevel.INFO);

@@ -58,6 +58,7 @@ scheduler:
     storage-base-path: ${RUN_STORAGE_BASE_PATH:/data} # directory in host
     queue-timeout: ${SCHEDULER_RUN_QUEUE_TIMEOUT:PT5M}
     start-timeout: ${SCHEDULER_RUN_START_TIMEOUT:PT30M}
+    launch-timeout: ${SCHEDULER_RUN_LAUNCH_TIMEOUT:PT1H}
     timeout-check-interval: ${SCHEDULER_RUN_TIMEOUT_CHECK_INTERVAL:PT1M}
   datasets-path: ${REF_STORAGE_BASE_PATH:/data/datasets} # directory in host contains bigpicture datasets
   advertised-url: ${SCHEDULER_ADVERTISED_URL} # The URL of the app engine, to be requested from the running tasks

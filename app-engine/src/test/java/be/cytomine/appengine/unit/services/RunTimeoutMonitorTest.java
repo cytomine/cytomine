@@ -1,0 +1,105 @@
+package be.cytomine.appengine.unit.services;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import be.cytomine.appengine.handlers.SchedulerHandler;
+import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.repositories.RunRepository;
+import be.cytomine.appengine.services.RunTimeoutMonitor;
+import be.cytomine.appengine.states.TaskRunState;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+public class RunTimeoutMonitorTest {
+
+    private static final Set<TaskRunState> QUEUE_STATES = Set.of(TaskRunState.QUEUING, TaskRunState.QUEUED);
+
+    private static final Set<TaskRunState> START_STATES = Set.of(TaskRunState.PENDING);
+
+    @Mock
+    private RunRepository runRepository;
+
+    @Mock
+    private SchedulerHandler schedulerHandler;
+
+    @InjectMocks
+    private RunTimeoutMonitor runTimeoutMonitor;
+
+    @BeforeEach
+    public void setUp() {
+        ReflectionTestUtils.setField(runTimeoutMonitor, "queueTimeout", Duration.ofMinutes(5));
+        ReflectionTestUtils.setField(runTimeoutMonitor, "startTimeout", Duration.ofMinutes(30));
+    }
+
+    @DisplayName("Use the queue timeout for queued runs and the start timeout for pending runs")
+    @Test
+    public void failStaleRunsShouldUseTimeoutPerState() {
+        ArgumentCaptor<LocalDateTime> queueCutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+        ArgumentCaptor<LocalDateTime> startCutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+        when(runRepository.findStaleRuns(eq(QUEUE_STATES), queueCutoff.capture())).thenReturn(List.of());
+        when(runRepository.findStaleRuns(eq(START_STATES), startCutoff.capture())).thenReturn(List.of());
+
+        LocalDateTime before = LocalDateTime.now();
+        runTimeoutMonitor.failStaleRuns();
+        LocalDateTime after = LocalDateTime.now();
+
+        assertTrue(!queueCutoff.getValue().isBefore(before.minusMinutes(5)));
+        assertTrue(!queueCutoff.getValue().isAfter(after.minusMinutes(5)));
+        assertTrue(!startCutoff.getValue().isBefore(before.minusMinutes(30)));
+        assertTrue(!startCutoff.getValue().isAfter(after.minusMinutes(30)));
+    }
+
+    @DisplayName("Fail stale runs and delete their pods")
+    @Test
+    public void failStaleRunsShouldFailRunAndDeletePod() throws Exception {
+        Run queued = new Run(UUID.randomUUID(), TaskRunState.QUEUED, null);
+        Run pending = new Run(UUID.randomUUID(), TaskRunState.PENDING, null);
+        when(runRepository.findStaleRuns(eq(QUEUE_STATES), any())).thenReturn(List.of(queued));
+        when(runRepository.findStaleRuns(eq(START_STATES), any())).thenReturn(List.of(pending));
+
+        runTimeoutMonitor.failStaleRuns();
+
+        assertEquals(TaskRunState.FAILED, queued.getState());
+        assertEquals(TaskRunState.FAILED, pending.getState());
+        verify(runRepository).saveAndFlush(queued);
+        verify(runRepository).saveAndFlush(pending);
+        verify(schedulerHandler).deleteRun(queued);
+        verify(schedulerHandler).deleteRun(pending);
+    }
+
+    @DisplayName("Skip a run that was updated concurrently")
+    @Test
+    public void failStaleRunsShouldSkipConcurrentlyUpdatedRun() throws Exception {
+        Run queued = new Run(UUID.randomUUID(), TaskRunState.QUEUED, null);
+        when(runRepository.findStaleRuns(eq(QUEUE_STATES), any())).thenReturn(List.of(queued));
+        when(runRepository.findStaleRuns(eq(START_STATES), any())).thenReturn(List.of());
+        when(runRepository.saveAndFlush(queued))
+            .thenThrow(new ObjectOptimisticLockingFailureException(Run.class, queued.getId()));
+
+        runTimeoutMonitor.failStaleRuns();
+
+        verify(schedulerHandler, never()).deleteRun(queued);
+    }
+}

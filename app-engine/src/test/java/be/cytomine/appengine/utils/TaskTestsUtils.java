@@ -7,10 +7,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import be.cytomine.appengine.dto.inputs.task.GenericParameterCollectionItemProvision;
 import be.cytomine.appengine.dto.inputs.task.GenericParameterProvision;
@@ -58,7 +58,7 @@ public class TaskTestsUtils {
         List<Map<String, Object>> values = new ArrayList<>();
         try {
             values = objectMapper.readValue(body, new TypeReference<>() {});
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             e.printStackTrace();
         }
 
@@ -139,7 +139,7 @@ public class TaskTestsUtils {
     }
 
     public static GenericParameterProvision createProvision(String parameterName, String type, String value)
-        throws JsonProcessingException {
+        throws JacksonException {
         GenericParameterProvision provision = new GenericParameterProvision();
         provision.setParameterName(parameterName);
         if (type.isEmpty()) {

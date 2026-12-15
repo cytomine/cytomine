@@ -7,11 +7,6 @@ import java.util.Objects;
 
 import com.cytomine.registry.client.RegistryClient;
 import com.cytomine.registry.client.http.resp.CatalogResp;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -25,6 +20,11 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.dataformat.yaml.YAMLFactory;
 
 import be.cytomine.appengine.AppEngineApplication;
 import be.cytomine.appengine.dto.handlers.filestorage.Storage;
@@ -284,7 +284,7 @@ public class UploadTaskStepDefinitions {
     }
 
     @Then("App Engine returns an HTTP {string} conflict error because this version of the task exists already")
-    public void appEngineReturnsConflictError(String conflictCode) throws JsonProcessingException {
+    public void appEngineReturnsConflictError(String conflictCode) throws JacksonException {
         Assertions.assertEquals(
             Integer.parseInt(conflictCode),
             persistedException.getStatusCode().value()
@@ -370,7 +370,7 @@ public class UploadTaskStepDefinitions {
     }
 
     @Then("App Engine fails to validate the task descriptor for task {string} against the descriptor schema")
-    public void appEngineFailsDescriptorValidation(String taskName) throws JsonProcessingException {
+    public void appEngineFailsDescriptorValidation(String taskName) throws JacksonException {
         ErrorCode code = switch (taskName) {
             case "task1", "task3" -> ErrorCode.INTERNAL_SCHEMA_VALIDATION_ERROR;
             case "task2" -> ErrorCode.INTERNAL_DOCKER_IMAGE_TAR_NOT_FOUND;

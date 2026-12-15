@@ -16,7 +16,7 @@ spec:
     metadata:
       labels:
         role: mongodb
-        app: mongodb
+        app: mongodb-fcv-job
         release: {{ .Release.Name }}
     spec:
       serviceAccountName: {{ include "cytomine.serviceAccountName" . }}

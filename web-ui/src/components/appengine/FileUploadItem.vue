@@ -44,7 +44,7 @@
 
 <script>
 import axios from 'axios';
-import filesize from 'filesize';
+import { filesize } from 'filesize';
 
 import { Cytomine } from '@/api';
 import { UploadStatus } from '@/utils/app';

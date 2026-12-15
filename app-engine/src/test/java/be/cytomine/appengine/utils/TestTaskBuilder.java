@@ -7,21 +7,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import org.apache.commons.compress.archivers.zip.ZipArchiveInputStream;
 import org.apache.commons.io.IOUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.yaml.YAMLFactory;
 
 import be.cytomine.appengine.dto.misc.TaskIdentifiers;
 import be.cytomine.appengine.models.task.Author;
@@ -325,9 +324,7 @@ public class TestTaskBuilder {
         Set<Parameter> inputs = new HashSet<>();
         JsonNode inputsNode = descriptorAsJsonNode.get("inputs");
         if (inputsNode.isObject()) {
-            Iterator<String> fieldNames = inputsNode.fieldNames();
-            while (fieldNames.hasNext()) {
-                String inputKey = fieldNames.next();
+            for (String inputKey : inputsNode.propertyNames()) {
                 JsonNode inputValue = inputsNode.get(inputKey);
 
                 Parameter input = new Parameter();
@@ -359,9 +356,7 @@ public class TestTaskBuilder {
         Set<Parameter> outputs = new HashSet<>();
         JsonNode outputsNode = descriptorAsJsonNode.get("outputs");
         if (outputsNode.isObject()) {
-            Iterator<String> fieldNames = outputsNode.fieldNames();
-            while (fieldNames.hasNext()) {
-                String outputKey = fieldNames.next();
+            for (String outputKey : outputsNode.propertyNames()) {
                 JsonNode inputValue = outputsNode.get(outputKey);
 
                 Parameter output = new Parameter();

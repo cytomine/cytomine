@@ -9,7 +9,6 @@ import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -18,9 +17,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +31,9 @@ import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletFileUpload;
 import org.apache.commons.io.IOUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.yaml.YAMLFactory;
 
 import be.cytomine.appengine.dto.handlers.filestorage.Storage;
 import be.cytomine.appengine.dto.inputs.task.TaskDescription;
@@ -278,7 +277,7 @@ public class TaskService {
         task.setNameShort(descriptorFileAsJson.get("name_short").textValue());
         task.setDescriptorFile(descriptorFileAsJson.get("namespace").textValue());
         task.setNamespace(descriptorFileAsJson.get("namespace").textValue());
-        task.setDescription(descriptorFileAsJson.path("description").textValue());
+        task.setDescription(descriptorFileAsJson.path("description").asText(null));
         task.setVersion(descriptorFileAsJson.get("version").textValue());
         task.setInputFolder(
             descriptorFileAsJson
@@ -336,9 +335,7 @@ public class TaskService {
         List<Match> matches
     ) {
         if (node != null && node.isObject()) {
-            Iterator<String> fieldNames = node.fieldNames();
-            while (fieldNames.hasNext()) {
-                String key = fieldNames.next();
+            for (String key : node.propertyNames()) {
                 JsonNode value = node.get(key);
                 parameters.stream()
                     .filter(parameter -> parameter.getName().equals(key))
@@ -424,9 +421,7 @@ public class TaskService {
         }
 
         if (inputsNode.isObject()) {
-            Iterator<String> fieldNames = inputsNode.fieldNames();
-            while (fieldNames.hasNext()) {
-                String inputKey = fieldNames.next();
+            for (String inputKey : inputsNode.propertyNames()) {
                 JsonNode inputValue = inputsNode.get(inputKey);
 
                 Parameter input = new Parameter();
@@ -462,9 +457,7 @@ public class TaskService {
 
         log.info("UploadTask: successful input parameters");
 
-        Iterator<String> outputFieldNames = outputsNode.fieldNames();
-        while (outputFieldNames.hasNext()) {
-            String outputKey = outputFieldNames.next();
+        for (String outputKey : outputsNode.propertyNames()) {
             JsonNode outputValue = outputsNode.get(outputKey);
 
             Parameter output = new Parameter();

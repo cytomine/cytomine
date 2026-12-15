@@ -1,12 +1,12 @@
 package be.cytomine.appengine.utils;
 
 import java.io.File;
-import java.io.IOException;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.yaml.YAMLFactory;
 
 @Slf4j
 public class DescriptorHelper {
@@ -15,7 +15,7 @@ public class DescriptorHelper {
 
         try {
             return mapper.readTree(descriptorFile);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             log.error("DescriptorHelper: failed to convert descriptor.yml to json [{}]", e.getMessage());
             throw new RuntimeException(e);
         }

@@ -12,10 +12,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.And;
@@ -29,6 +25,10 @@ import org.springframework.boot.test.context.SpringBootContextLoader;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import be.cytomine.appengine.AppEngineApplication;
 import be.cytomine.appengine.dto.handlers.filestorage.Storage;
@@ -385,7 +385,7 @@ public class ProvisionTaskStepDefinitions {
             apiClient.provisionInput(persistedRun.getId().toString(), parameterName, input == null ? "" : type, value);
         } catch (RestClientResponseException e) {
             persistedException = e;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -469,7 +469,7 @@ public class ProvisionTaskStepDefinitions {
     }
 
     @When("a user calls the endpoint with JSON {string}")
-    public void userCallsEndpointWithJson(String jsonPayload) throws JsonProcessingException {
+    public void userCallsEndpointWithJson(String jsonPayload) throws JacksonException {
         ObjectMapper mapper = new ObjectMapper();
         JsonNode payload = mapper.readTree(jsonPayload);
 
@@ -552,7 +552,7 @@ public class ProvisionTaskStepDefinitions {
     public void appEngineReturnsBadRequestWithPayload(
         String response,
         String errorPayLoad
-    ) throws JsonProcessingException {
+    ) throws JacksonException {
         Assertions.assertNotNull(persistedException);
         Assertions.assertEquals(Integer.parseInt(response), persistedException.getStatusCode().value());
 
@@ -584,7 +584,7 @@ public class ProvisionTaskStepDefinitions {
     public void appEngineReturnsNotFoundWithPayload(
         String response,
         String errorPayLoad
-    ) throws JsonProcessingException {
+    ) throws JacksonException {
         Assertions.assertNotNull(persistedException);
         Assertions.assertEquals(Integer.parseInt(response), persistedException.getStatusCode().value());
         ObjectMapper mapper = new ObjectMapper();
@@ -824,7 +824,7 @@ public class ProvisionTaskStepDefinitions {
                 apiClient.provisionInput(persistedRun.getId().toString(), name, type, value);
             } catch (RestClientResponseException e) {
                 Assertions.fail("Provisioning '" + name + "' failed: " + e.getMessage());
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new RuntimeException(e);
             }
         }

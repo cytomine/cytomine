@@ -224,9 +224,9 @@
             {
               "type": "object",
               "required": ["id"],
+              "$comment": "TODO add validation rules for range validators",
               "properties": {
                 "id": {"const": "integer"},
-                "$comment": "TODO add validation rules for range validators",
                 "gt": {"type": "integer"},
                 "lt": {"type": "integer"},
                 "geq": {"type": "integer"},
@@ -529,7 +529,9 @@
                 "dependencies": {
                   "type": "object",
                   "properties": {
-                    "$ref": "#/$defs/dependencies/matching"
+                    "matching": {
+                      "$ref": "#/$defs/dependencies/matching"
+                    }
                   }
                 }
               }
@@ -628,7 +630,9 @@
               "dependencies": {
                 "type": "object",
                 "properties": {
-                  "$ref": "#/$defs/dependencies/derived_from"
+                  "derived_from": {
+                    "$ref": "#/$defs/dependencies/derived_from"
+                  }
                 },
                 "unevaluatedProperties": true
               }

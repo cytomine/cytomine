@@ -2,7 +2,7 @@ package be.cytomine.appengine.exceptions;
 
 import java.util.Set;
 
-import com.networknt.schema.ValidationMessage;
+import com.networknt.schema.Error;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
@@ -14,7 +14,7 @@ public class ValidationException extends Exception {
 
     private boolean internalError;
 
-    private Set<ValidationMessage> errors;
+    private Set<Error> errors;
 
     private boolean integrityViolated;
 
@@ -61,7 +61,7 @@ public class ValidationException extends Exception {
         this.error = error;
     }
 
-    public ValidationException(String message, Set<ValidationMessage> errors) {
+    public ValidationException(String message, Set<Error> errors) {
         super(message);
         this.errors = errors;
     }

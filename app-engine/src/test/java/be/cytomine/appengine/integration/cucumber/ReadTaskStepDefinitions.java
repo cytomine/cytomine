@@ -8,9 +8,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
@@ -24,6 +21,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.io.Resource;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import be.cytomine.appengine.AppEngineApplication;
 import be.cytomine.appengine.dto.handlers.filestorage.Storage;
@@ -394,7 +394,7 @@ public class ReadTaskStepDefinitions {
     public void appEngineReturnsHttpError(
         String expectedStatusCode,
         String appEngineErrorCode
-    ) throws JsonProcessingException {
+    ) throws JacksonException {
         // make sure it's a 404 response
         String actualStatusCode = String.valueOf(persistedException.getStatusCode().value());
         Assertions.assertEquals(expectedStatusCode, actualStatusCode);

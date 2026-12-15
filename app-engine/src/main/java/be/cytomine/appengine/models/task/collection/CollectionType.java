@@ -62,6 +62,7 @@ import be.cytomine.appengine.models.task.image.ImagePersistence;
 import be.cytomine.appengine.models.task.image.ImageType;
 import be.cytomine.appengine.models.task.integer.IntegerPersistence;
 import be.cytomine.appengine.models.task.number.NumberPersistence;
+import be.cytomine.appengine.models.task.number.NumberType;
 import be.cytomine.appengine.models.task.string.StringPersistence;
 import be.cytomine.appengine.repositories.bool.BooleanPersistenceRepository;
 import be.cytomine.appengine.repositories.collection.CollectionPersistenceRepository;
@@ -541,7 +542,7 @@ public class CollectionType extends Type {
                         numberPersistence.setRunId(runId);
                         numberPersistence.setValueType(ValueType.NUMBER);
                         numberPersistence.setProvisioned(true);
-                        numberPersistence.setValue(provision.get("value").asDouble());
+                        numberPersistence.setValue(NumberType.parseDouble(provision.get("value").asText()));
                         numberPersistence.setCollectionIndex(collectionItemParameterName.substring(collectionItemParameterName.indexOf("[")));
                         persistedProvision.getItems().add(numberPersistence);
                         persistedProvision.setSize(persistedProvision.getItems().size());
@@ -908,10 +909,10 @@ public class CollectionType extends Type {
             numberPersistence.setParameterName(parameterName);
             numberPersistence.setRunId(runId);
             numberPersistence.setValueType(ValueType.NUMBER);
-            numberPersistence.setValue(node.asDouble());
+            numberPersistence.setValue(NumberType.parseDouble(node.asText()));
             numberPersistence.setCollectionIndex(parameterName.substring(parameterName.indexOf("[")));
         } else {
-            numberPersistence.setValue(node.asDouble());
+            numberPersistence.setValue(NumberType.parseDouble(node.asText()));
         }
         return numberPersistence;
     }

@@ -549,8 +549,10 @@ public class RunTaskStepDefinitions {
 
     @Given("the task run has an output parameter {string}")
     public void taskRunHasOutputParameter(String output) {
-        Set<Parameter> outputs = persistedRun
-            .getTask()
+        Task task = taskRepository
+            .findWithParametersByIdentifier(persistedRun.getTask().getIdentifier())
+            .orElseThrow();
+        Set<Parameter> outputs = task
             .getParameters()
             .stream()
             .filter(parameter -> parameter.getParameterType().equals(ParameterType.OUTPUT))

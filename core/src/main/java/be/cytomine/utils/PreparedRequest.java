@@ -2,7 +2,6 @@ package be.cytomine.utils;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,19 +68,8 @@ public class PreparedRequest {
 
 
     public void addPathFragment(String fragment) {
-        addPathFragment(fragment, false);
-    }
-
-    public void addPathFragment(String fragment, boolean encode) {
         if (fragment == null || fragment.isEmpty()) {
             return;
-        }
-        if (encode) {
-            // Apache reverse proxy does not support '%2F' encoding inside a path
-            // whereas pims supports both '/' and '%2F'. Therefore, we revert the
-            // encoding of the `/` to support routing through an Apache proxy.
-            // see issue cm/rnd/cytomine/core/core-ce#84
-            fragment = URLEncoder.encode(fragment, StandardCharsets.UTF_8).replace("%2F", "/");
         }
         fragment = org.apache.commons.lang3.StringUtils.strip(fragment, "/");
         this.path += "/" + fragment;
@@ -97,10 +85,25 @@ public class PreparedRequest {
 
     public URI getURI() {
         try {
-            return new URI(
+            URI uri = new URI(
                 this.scheme, null, this.host, this.port, this.path, this.getQuery(),
                 null
             );
+            // Encode non-ASCII UTF-8 bytes without normalising the filename.
+            // URI.toASCIIString() cannot be used here: it normalises to NFC first, which
+            // rewrites a decomposed name such as "cafe" + U+0301 into a different one.
+            StringBuilder ascii = new StringBuilder();
+            for (byte b : uri.toString().getBytes(StandardCharsets.UTF_8)) {
+                int value = b & 0xff;
+                if (value < 128) {
+                    ascii.append((char) value);
+                } else {
+                    ascii.append('%');
+                    ascii.append("0123456789ABCDEF".charAt(value >>> 4));
+                    ascii.append("0123456789ABCDEF".charAt(value & 15));
+                }
+            }
+            return new URI(ascii.toString());
         } catch (URISyntaxException e) {
             throw new ServerException(e.getMessage(), e.getCause());
         }

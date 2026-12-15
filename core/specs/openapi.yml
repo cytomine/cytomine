@@ -9071,8 +9071,9 @@ components:
           format: int32
         samplePerPixel:
           type: integer
-          description: The number of samples (colors) per pixel
+          description: The number of samples (colors) per pixel, or null when unknown
           format: int32
+          nullable: true
         colorspace:
           type: string
           description: The image colorspace
@@ -9639,8 +9640,9 @@ components:
           readOnly: true
         samplePerPixel:
           type: integer
-          description: The number of samples (colors) per pixel
+          description: The number of samples (colors) per pixel, or null when unknown
           format: int32
+          nullable: true
           readOnly: true
         colorspace:
           type: string
@@ -9875,8 +9877,9 @@ components:
           readOnly: true
         samplePerPixel:
           type: integer
-          description: The number of samples (colors) per pixel
+          description: The number of samples (colors) per pixel, or null when unknown
           format: int32
+          nullable: true
           readOnly: true
         colorspace:
           type: string

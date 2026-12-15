@@ -19,6 +19,7 @@ import be.cytomine.CytomineCoreApplication;
 import be.cytomine.config.MongoTestConfiguration;
 import be.cytomine.config.WiremockRepository;
 import be.cytomine.domain.image.AbstractImage;
+import be.cytomine.domain.image.AbstractSlice;
 
 import static be.cytomine.service.middleware.ImageServerService.IMS_API_BASE_PATH;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -53,6 +54,8 @@ public class ImagePropertiesServiceTests {
         image.setPhysicalSizeX(2d);
         image.setColorspace("empty");
 
+        AbstractSlice slice = builder.givenAnAbstractSlice(image, 0, 0, 0);
+
         configureFor("localhost", wireMockServer.port()); //       /image/upload1644425985928451/LUNG1_pyr.tif/info
         stubFor(get(urlEqualTo(IMS_API_BASE_PATH + "/image/" + URLEncoder.encode(
                 image.getPath(),
@@ -84,7 +87,7 @@ public class ImagePropertiesServiceTests {
                                     "significant_bits":8,"bits":8},
                                     "instrument":
                                         {"microscope":{"model":null},
-                                         "objective":{"nominal_magnification":null,"calibrated_magnification":null}},
+                                         "objective":{"nominal_magnification":20.0,"calibrated_magnification":null}},
                                          "associated":[],
                                          "channels":[
                                             {"index":0,"suggested_name":"R","emission_wavelength":null,"excitation_wavelength":null,"color":"#f00"},
@@ -140,11 +143,13 @@ public class ImagePropertiesServiceTests {
                 )
         );
 
-        imagePropertiesService.extractUseful(image);
+        imagePropertiesService.extractUseful(image, true);
 
         assertThat(image.getWidth()).isEqualTo(30720);
         assertThat(image.getHeight()).isEqualTo(25600);
         assertThat(image.getColorspace()).isEqualTo("empty");
+        assertThat(image.getMagnification()).isEqualTo(20);
+        assertThat(slice.getChannelName()).isEqualTo("R|G|B");
     }
 
 }

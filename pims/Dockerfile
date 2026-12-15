@@ -1,25 +1,17 @@
 # All args are listed here at the top for readability
-ARG OPENJPEG_URL=https://github.com/uclouvain/openjpeg/archive
-ARG OPENJPEG_VERSION=2.5.2
 ARG PIMS_REVISION
 ARG PIMS_VERSION
 ARG PLUGIN_CSV=scripts/plugin-list.csv
 ARG PROXY_CACHE=registry.cytomine.org/docker
 ARG PY_VERSION=3.10
-ARG VIPS_URL=https://github.com/libvips/libvips/releases/download
-ARG VIPS_VERSION=8.15.2
 
 #######################################################################################
 ## Stage: Pims
-FROM ${PROXY_CACHE}/python:${PY_VERSION}-bookworm AS base-pims
+FROM ${PROXY_CACHE}/python:${PY_VERSION}-trixie AS base-pims
 
-ARG OPENJPEG_URL
-ARG OPENJPEG_VERSION
 ARG PIMS_REVISION
 ARG PIMS_VERSION
 ARG PLUGIN_CSV
-ARG VIPS_URL
-ARG VIPS_VERSION
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -43,7 +35,6 @@ RUN apt-get update && \
         libpng-dev \
         libtiff-dev \
         libvips-dev \
-        libvips42 \
         libwebp-dev
 
 COPY --from=registry.cytomine.org/github/ghcr.io/astral-sh/uv:0.13.4 /uv /uvx /bin/
@@ -104,10 +95,6 @@ LABEL org.opencontainers.image.authors='uliege@cytomine.org' \
       org.opencontainers.image.documentation='https://doc.uliege.cytomine.org/' \
       org.opencontainers.image.source='https://github.com/cytomine/cytomine/tree/main/pims' \
       org.opencontainers.image.vendor='Cytomine ULiege' \
-      org.opencontainers.image.deps.openjpeg.url=${OPENJPEG_URL} \
-      org.opencontainers.image.deps.openjpeg.version=${OPENJPEG_VERSION} \
-      org.opencontainers.image.deps.vips.url=${VIPS_URL} \
-      org.opencontainers.image.deps.vips.version=${VIPS_VERSION} \
       org.opencontainers.image.plugin.csv=${PLUGIN_CSV} \
       org.opencontainers.image.revision=${PIMS_REVISION} \
       org.opencontainers.image.version=${PIMS_VERSION}

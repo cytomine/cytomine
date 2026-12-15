@@ -19,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import be.cytomine.BasicInstanceBuilder;
@@ -73,6 +74,10 @@ public class AbstractImageServiceTests {
 
     @Autowired
     ImageInstanceService imageInstanceService;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
     @Autowired
     private UrlApi urlApi;
 
@@ -381,6 +386,31 @@ public class AbstractImageServiceTests {
 
         assertThat(abstractImage.getPhysicalSizeX()).isEqualTo(6);
         assertThat(abstractImage.getMagnification()).isEqualTo(10);
+    }
+
+    @Test
+    void samplePerPixelIsUnknownWhenMissing() {
+        AbstractImage abstractImage = builder.givenAnAbstractImage();
+        abstractImage.setSamplePerPixel(null);
+
+        assertThat(abstractImage.getApparentChannels()).isEmpty();
+
+        ImageInstance imageInstance = builder.givenAnImageInstance(abstractImage, builder.givenAProject());
+        JsonObject jsonObject = imageInstance.toJsonObject(urlApi);
+
+        AssertionsForClassTypes.assertThat(jsonObject.get("samplePerPixel")).isNull();
+        AssertionsForClassTypes.assertThat(jsonObject.get("extrinsicChannels")).isNull();
+    }
+
+    @Test
+    void samplePerPixelColumnHasNoDefault() {
+        String defaultValue = jdbcTemplate.queryForObject(
+            "SELECT column_default FROM information_schema.columns "
+                + "WHERE table_name = 'abstract_image' AND column_name = 'sample_per_pixel'",
+            String.class
+        );
+
+        AssertionsForClassTypes.assertThat(defaultValue).isNull();
     }
 
     @Test

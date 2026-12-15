@@ -95,6 +95,16 @@ public class ImageFormatTests {
     }
 
     @Test
+    void uploadImageAndCheckFormatBMP() {
+        uploadImageAndCheckFormat(TestImage.BMP);
+    }
+
+    @Test
+    void uploadImageAndCheckFormatJPEG() {
+        uploadImageAndCheckFormat(TestImage.JPEG);
+    }
+
+    @Test
     void uploadImageAndCheckFormatSVS() {
         uploadImageAndCheckFormat(TestImage.SVS);
     }

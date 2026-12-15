@@ -47,16 +47,23 @@ jobs:
           --all-errors
 
   validate-openapi:
-    runs-on: ubuntu-latest
-    container:
-      image: registry.cytomine.org/docker/redocly/cli:1.10.6
-      # https://stackoverflow.com/a/68761652
-      options: --user root
+    runs-on: self-hosted
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
+
+      - name: Load versions
+        id: versions
+        uses: ./.github/actions/load-versions
+
+      - name: Set up node
+        uses: actions/setup-node@v7
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          node-version: ${{ steps.versions.outputs.node-version }}
+
+      - name: Install dependencies
+        run: npm install -g @redocly/cli@1.10.6
 
       - name: Validate OpenAPI specifications
-        run: 'redocly lint src/test/resources/spec/api/openapi_spec.v0.1.0.yml'
+        run: redocly lint src/test/resources/spec/api/openapi_spec.v0.1.0.yml

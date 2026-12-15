@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import jakarta.transaction.Transactional;
@@ -58,29 +59,37 @@ public class ImagePropertiesService {
 
             Map<String, Object> instrument = ((Map<String, Object>) properties.getOrDefault("instrument", Map.of()));
             Map<String, Object> objective = ((Map<String, Object>) instrument.getOrDefault("objective", Map.of()));
-            Integer nominalMagnification = (Integer) objective.get("nominal_magnification");
+            Number nominalMagnification = (Number) objective.get("nominal_magnification");
 
-            image.setMagnification(nominalMagnification);
+            image.setMagnification(nominalMagnification == null ? null : nominalMagnification.intValue());
             image.setBitPerSample(imagePropertiesObject.getJSONAttrInteger("bits", 8));
             image.setTileSize(256);  // [PIMS] At this stage, we only support normalized-tiles.
 
             abstractImageRepository.save(image);
 
             if (deep) {
+                Integer samplePerPixel = image.getSamplePerPixel();
+                Optional<Integer> apparentChannels = image.getApparentChannels();
+                if (samplePerPixel == null || samplePerPixel < 1 || apparentChannels.isEmpty()) {
+                    log.warn("Cannot extract channel details for image {}: sample per pixel is unknown", image.getId());
+                    return;
+                }
                 List<Map<String, Object>> channels = (List<Map<String, Object>>) properties.getOrDefault(
                     "channels",
                     List.of()
                 );
-                for (int i = 0; i < image.getApparentChannels(); i += image.getSamplePerPixel()) {
+                int nbApparentChannels = apparentChannels.get();
+                for (int i = 0; i < nbApparentChannels; i += samplePerPixel) {
                     Map<String, Object> channel = channels.get(i);
-                    int index = Math.floorDiv((Integer) channel.get("index"), image.getSamplePerPixel());
+                    Number channelIndex = (Number) channel.get("index");
+                    int index = Math.floorDiv(channelIndex.intValue(), image.getSamplePerPixel());
                     String name = (String) channel.get("suggested_name");
                     String color = (String) channel.get("color");
-                    if (image.getSamplePerPixel() != 1) {
+                    if (samplePerPixel != 1) {
                         color = null;
 
                         List<String> parts = new ArrayList<>();
-                        for (int j = 0; j < image.getSamplePerPixel(); j++) {
+                        for (int j = 0; j < samplePerPixel; j++) {
                             parts.add((String) channels.get(i + j).get("suggested_name"));
                         }
                         name = parts.stream().distinct().collect(Collectors.joining("|"));

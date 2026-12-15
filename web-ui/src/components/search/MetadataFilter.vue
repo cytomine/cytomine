@@ -9,8 +9,8 @@
           <span class="metadata-search-hint">{{ $t('search-exact-match-hint') }}</span>
         </template>
         <b-input
-          :value="searchString"
-          @input="debounceSearchString"
+          :model-value="searchString"
+          @update:model-value="debounceSearchString"
           icon="search"
           :placeholder="$t('search-placeholder')"
         />

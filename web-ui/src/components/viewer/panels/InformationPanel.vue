@@ -27,17 +27,17 @@
       </tr>
       <tr v-if="image.depth > 1">
         <td><strong>{{$t('image-depth')}}</strong></td>
-        <td>{{$tc("count-slices", image.depth, {count: image.depth})}}</td>
+        <td>{{$t("count-slices", image.depth, {count: image.depth})}}</td>
       </tr>
       <tr v-if="image.duration > 1">
         <td><strong>{{$t('image-time')}}</strong></td>
-        <td>{{$tc("count-frames", image.duration, {count: image.duration})}}</td>
+        <td>{{$t("count-frames", image.duration, {count: image.duration})}}</td>
       </tr>
       <tr v-if="image.channels > 1">
         <td><strong>{{$t('image-channels')}}</strong></td>
         <td>
           <template v-if="image.apparentChannels != null">
-            {{$tc("count-bands", image.apparentChannels, {count: image.apparentChannels})}}
+            {{$t("count-bands", image.apparentChannels, {count: image.apparentChannels})}}
             <template v-if="image.samplePerPixel != null">({{image.channels}} x {{image.samplePerPixel}})</template>
           </template>
           <template v-else>{{$t("unknown")}}</template>
@@ -115,7 +115,7 @@
 
   <calibration-modal
     :image="image"
-    :active.sync="calibrationModal"
+    v-model:active="calibrationModal"
     @setResolution="setResolution"
   />
 </div>
@@ -278,7 +278,7 @@ export default {
   mounted() {
     eventBus.on('shortkeyEvent', this.shortkeyHandler);
   },
-  beforeDestroy() {
+  beforeUnmount() {
     eventBus.off('shortkeyEvent', this.shortkeyHandler);
   }
 };

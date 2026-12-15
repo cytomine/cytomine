@@ -148,7 +148,7 @@
 
 <script>
 import axios from 'axios';
-import filesize from 'filesize';
+import { filesize } from 'filesize';
 
 import {
   Cytomine,

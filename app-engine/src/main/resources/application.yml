@@ -34,6 +34,8 @@ spring:
     security:
       enabled: false
   jackson:
+    deserialization:
+      fail-on-unknown-properties: true
     serialization:
       fail-on-empty-beans: false
 storage:

@@ -3,8 +3,8 @@ package be.cytomine.appengine.models.task;
 import java.util.Arrays;
 import java.util.Optional;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotNull;
+import tools.jackson.databind.JsonNode;
 
 import be.cytomine.appengine.dto.inputs.task.types.collection.CollectionGenericTypeConstraint;
 import be.cytomine.appengine.dto.inputs.task.types.datetime.DateTimeTypeConstraint;

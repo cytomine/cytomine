@@ -20,10 +20,6 @@ import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.And;
@@ -39,6 +35,10 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import be.cytomine.appengine.AppEngineApplication;
 import be.cytomine.appengine.dto.handlers.filestorage.Storage;
@@ -225,7 +225,7 @@ public class RunTaskStepDefinitions {
         String type2,
         String value2
     ) throws FileStorageException,
-        JsonProcessingException {
+        JacksonException {
         ObjectMapper mapper = new ObjectMapper();
         List<ObjectNode> provisions = new ArrayList<>();
         provisions.add(mapper.valueToTree(TaskTestsUtils.createProvision(name1, type1, value1)));
@@ -331,7 +331,7 @@ public class RunTaskStepDefinitions {
     public void appEngineReturnsForbiddenWithCode(
         String responseCode,
         String errorCode
-    ) throws JsonProcessingException {
+    ) throws JacksonException {
         Assertions.assertEquals(Integer.parseInt(responseCode), persistedException.getStatusCode().value());
         ObjectMapper mapper = new ObjectMapper();
         JsonNode errorJsonNodeFromServer = mapper.readTree(persistedException.getResponseBodyAsString());
@@ -500,7 +500,7 @@ public class RunTaskStepDefinitions {
     public void appEngineReturnsForbiddenWithCode2(
         String responseCode,
         String errorCode
-    ) throws JsonProcessingException {
+    ) throws JacksonException {
         Assertions.assertEquals(Integer.parseInt(responseCode), persistedException.getStatusCode().value());
         ObjectMapper mapper = new ObjectMapper();
         JsonNode errorJsonNodeFromServer = mapper.readTree(persistedException.getResponseBodyAsString());
@@ -599,7 +599,7 @@ public class RunTaskStepDefinitions {
     public void appEngineReturnsBadRequestWithCode(
         String responseCode,
         String errorCode
-    ) throws JsonProcessingException {
+    ) throws JacksonException {
         Assertions.assertTrue(persistedException.getStatusCode().is4xxClientError());
         ObjectMapper mapper = new ObjectMapper();
         JsonNode errorJsonNodeFromServer = mapper.readTree(persistedException.getResponseBodyAsString());
@@ -755,7 +755,7 @@ public class RunTaskStepDefinitions {
                 apiClient.provisionInput(persistedRun.getId().toString(), name, type, value);
             } catch (RestClientResponseException e) {
                 Assertions.fail("Provisioning '" + name + "' failed: " + e.getMessage());
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new RuntimeException(e);
             }
         }

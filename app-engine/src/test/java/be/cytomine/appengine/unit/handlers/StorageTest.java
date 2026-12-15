@@ -12,8 +12,6 @@ import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -21,6 +19,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import be.cytomine.appengine.dto.handlers.filestorage.Storage;
 import be.cytomine.appengine.exceptions.FileStorageException;
@@ -197,7 +197,7 @@ public class StorageTest {
 
     @Test
     @DisplayName("Should read the data successfully when data is a simple file")
-    public void shouldReadDataSuccessfullyWhenDataIsSimpleFile() throws FileStorageException, JsonProcessingException {
+    public void shouldReadDataSuccessfullyWhenDataIsSimpleFile() throws FileStorageException, JacksonException {
         Storage testStorage = new Storage(UUID.randomUUID().toString());
         storageHandler.createStorage(testStorage);
 

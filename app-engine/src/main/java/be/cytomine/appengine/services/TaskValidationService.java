@@ -5,20 +5,19 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.networknt.schema.JsonSchema;
-import com.networknt.schema.JsonSchemaFactory;
-import com.networknt.schema.SpecVersion;
-import com.networknt.schema.ValidationMessage;
+import com.networknt.schema.Error;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import be.cytomine.appengine.dto.responses.errors.AppEngineError;
 import be.cytomine.appengine.dto.responses.errors.ErrorBuilder;
@@ -46,34 +45,14 @@ public class TaskValidationService {
         }
     }
 
-    public void validateDescriptorFile(JsonNode descriptorFileAsJson) throws ValidationException {
-        Set<ValidationMessage> errors = getDescriptorJsonSchemaV7()
-            .validate(descriptorFileAsJson);
-        // prepare an error list just in case
-        List<AppEngineError> multipleErrors = new ArrayList<>();
-        for (ValidationMessage message : errors) {
-            AppEngineError error = buildErrorFromValidationMessage(message);
-            multipleErrors.add(error);
-        }
-
-        if (!multipleErrors.isEmpty()) {
-            AppEngineError error = ErrorBuilder.buildSchemaValidationError(multipleErrors);
-            throw new ValidationException(error);
-        }
-    }
-
     @NotNull
-    private static AppEngineError buildErrorFromValidationMessage(ValidationMessage message) {
-        String parameterPathInSchema = message
-            .getMessage()
-            .substring(0, message.getMessage().indexOf(':'))
-            .replace("$.", "");
+    private static AppEngineError buildErrorFromValidationMessage(Error message) {
+        String location = message.getInstanceLocation() == null
+            ? ""
+            : message.getInstanceLocation().toString();
+        String parameterPathInSchema = location.replaceFirst("^/", "").replace("/", ".");
         ParameterError parameterError = new ParameterError(parameterPathInSchema);
-        String formattedMessage = message
-            .getMessage()
-            .replace("$.", "")
-            .replace(":", "")
-            .replace(".", " ");
+        String formattedMessage = message.getMessage() == null ? "" : message.getMessage();
         AppEngineError error = ErrorBuilder.buildWithMessage(
             ErrorCode.INTERNAL_PARAMETER_SCHEMA_VALIDATION_ERROR,
             formattedMessage,
@@ -82,24 +61,40 @@ public class TaskValidationService {
         return error;
     }
 
-    private static JsonSchema getDescriptorJsonSchemaV7() throws ValidationException {
+    private static Schema getDescriptorJsonSchemaV7() throws ValidationException {
         ClassPathResource resource = new ClassPathResource("/schemas/tasks/task.v0.json");
 
         JsonNode schemaJson;
         try (InputStream inputStream = resource.getInputStream()) {
             String content = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
             ObjectMapper mapper = new ObjectMapper();
-            try (JsonParser jsonParser = mapper.getFactory().createParser(content)) {
-                schemaJson = jsonParser.readValueAsTree();
-            }
-        } catch (IOException e) {
+            schemaJson = mapper.readTree(content);
+        } catch (IOException | JacksonException e) {
             AppEngineError error = ErrorBuilder.build(
                 ErrorCode.INTERNAL_DESCRIPTOR_EXTRACTION_FAILED
             );
             throw new ValidationException(error, true);
         }
 
-        JsonSchemaFactory schemaFactory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7);
+        SchemaRegistry schemaFactory = SchemaRegistry.withDefaultDialect(
+            SpecificationVersion.DRAFT_7
+        );
         return schemaFactory.getSchema(schemaJson);
+    }
+
+    public void validateDescriptorFile(JsonNode descriptorFileAsJson) throws ValidationException {
+        List<Error> errors = getDescriptorJsonSchemaV7()
+            .validate(descriptorFileAsJson);
+        // prepare an error list just in case
+        List<AppEngineError> multipleErrors = new ArrayList<>();
+        for (Error message : errors) {
+            AppEngineError error = buildErrorFromValidationMessage(message);
+            multipleErrors.add(error);
+        }
+
+        if (!multipleErrors.isEmpty()) {
+            AppEngineError error = ErrorBuilder.buildSchemaValidationError(multipleErrors);
+            throw new ValidationException(error);
+        }
     }
 }

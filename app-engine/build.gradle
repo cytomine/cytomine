@@ -1,6 +1,6 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.1.2'
+    id 'org.springframework.boot' version '4.2.0'
     id 'io.spring.dependency-management' version '1.1.7'
     id 'jacoco'
     id 'org.liquibase.gradle' version '2.2.0'
@@ -56,19 +56,13 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
 
-    implementation ('org.springframework.boot:spring-boot-starter-web') {
-        // https://github.com/networknt/json-schema-validator/issues/1207
-        // https://spring.io/blog/2025/10/07/introducing-jackson-3-support-in-spring#keep-using-jackson-2-support-temporarily
-        exclude group:'org.springframework.boot', module:'spring-boot-jackson'
-    }
-    implementation 'org.springframework.boot:spring-boot-jackson2'
-    implementation 'com.fasterxml.jackson.core:jackson-annotations'
-    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'tools.jackson.dataformat:jackson-dataformat-yaml'
     compileOnly("org.springframework.boot:spring-boot-devtools")
 
-    implementation group: 'com.networknt', name: 'json-schema-validator', version: '1.0.87'
+    implementation group: 'com.networknt', name: 'json-schema-validator', version: '3.0.9'
     implementation group: 'org.apache.commons', name: 'commons-compress', version: '1.28.0'
-    implementation group: 'org.apache.tika', name: 'tika-core', version: '4.1.0'
+    implementation group: 'org.apache.tika', name: 'tika-core', version: '4.3.0'
     implementation 'org.apache.commons:commons-fileupload2-jakarta-servlet6:2.0.0-M4'
     implementation 'commons-io:commons-io:2.22.0'
     // Geometry
@@ -87,16 +81,13 @@ dependencies {
     runtimeOnly 'org.postgresql:postgresql'
 
     // Kubernetes
-    implementation 'io.fabric8:kubernetes-client:6.10.0'
+    implementation 'io.fabric8:kubernetes-client:8.0.0'
     implementation 'org.bouncycastle:bcprov-jdk15on:1.70'
     implementation 'org.bouncycastle:bcpkix-jdk15on:1.70'
 
     // Test dependencies
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
-    testImplementation('org.springframework.boot:spring-boot-starter-webmvc-test') {
-        exclude group: 'tools.jackson.core'
-        exclude group: 'org.springframework.boot', module: 'spring-boot-starter-jackson'
-    }
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
     testImplementation 'org.springframework.security:spring-security-test'
 
     // Cucumber dependencies
@@ -107,6 +98,9 @@ dependencies {
     testImplementation 'org.junit.vintage:junit-vintage-engine'
     testImplementation 'org.junit.jupiter:junit-jupiter-api'
     testImplementation "org.junit.jupiter:junit-jupiter"
+
+    // common
+    implementation project(':common')
 
     // registry client
     implementation project(':registry-client')

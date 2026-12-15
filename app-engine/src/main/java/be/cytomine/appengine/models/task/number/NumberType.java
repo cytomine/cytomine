@@ -3,13 +3,13 @@ package be.cytomine.appengine.models.task.number;
 import java.io.File;
 import java.util.UUID;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import be.cytomine.appengine.dto.inputs.task.TaskRunParameterValue;
 import be.cytomine.appengine.dto.inputs.task.types.number.NumberTypeConstraint;
@@ -157,7 +157,7 @@ public class NumberType extends Type {
     public void persistProvision(JsonNode provision, UUID runId) {
         NumberPersistenceRepository numberPersistenceRepository = AppEngineApplicationContext.getBean(NumberPersistenceRepository.class);
         String parameterName = provision.get("parameterName").asText();
-        double value = provision.get("value").asDouble();
+        double value = parseDouble(provision.get("value").asText());
         NumberPersistence persistedProvision = numberPersistenceRepository.findNumberPersistenceByParameterNameAndRunIdAndParameterType(parameterName, runId, ParameterType.INPUT);
         if (persistedProvision == null) {
             persistedProvision = new NumberPersistence();
@@ -208,7 +208,7 @@ public class NumberType extends Type {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode provisionedParameter = mapper.createObjectNode();
         provisionedParameter.put("parameterName", provision.get("parameterName").asText());
-        provisionedParameter.put("value", provision.get("value").asDouble());
+        provisionedParameter.put("value", parseDouble(provision.get("value").asText()));
         provisionedParameter.put("taskRunId", String.valueOf(run.getId()));
 
         return provisionedParameter;

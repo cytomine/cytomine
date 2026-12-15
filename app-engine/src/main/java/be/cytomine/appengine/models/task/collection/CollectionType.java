@@ -16,11 +16,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -31,6 +26,11 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.dataformat.yaml.YAMLFactory;
 
 import be.cytomine.appengine.dto.inputs.task.TaskRunParameterValue;
 import be.cytomine.appengine.dto.inputs.task.types.collection.CollectionGenericTypeConstraint;
@@ -117,7 +117,7 @@ public class CollectionType extends Type {
         JsonNode rootNode = null;
         try {
             rootNode = objectMapper.readTree(json);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new TypeValidationException(ErrorCode.INTERNAL_INVALID_FEATURE_COLLECTION);
         }
 
@@ -150,7 +150,7 @@ public class CollectionType extends Type {
             JsonNode geometryNode = feature.get("geometry");
             try {
                 geometryType.validate(objectMapper.writeValueAsString(geometryNode));
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new TypeValidationException(ErrorCode.INTERNAL_INVALID_FEATURE_COLLECTION);
             }
 
@@ -163,7 +163,7 @@ public class CollectionType extends Type {
         JsonNode rootNode = null;
         try {
             rootNode = objectMapper.readTree(json);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new TypeValidationException("invalid geometry collection");
         }
 
@@ -187,7 +187,7 @@ public class CollectionType extends Type {
         for (JsonNode geometryNode : rootNode.get("geometries")) {
             try {
                 geometryType.validate(objectMapper.writeValueAsString(geometryNode));
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new TypeValidationException("invalid geometry collection");
             }
         }
@@ -334,7 +334,7 @@ public class CollectionType extends Type {
                     } else {
                         validatePrimitiveCollectionItem(stringValueObject);
                     }
-                } catch (JsonProcessingException e) {
+                } catch (JacksonException e) {
                     throw new TypeValidationException(ErrorCode.INTERNAL_INVALID_FEATURE_COLLECTION);
                 }
 
@@ -1165,7 +1165,7 @@ public class CollectionType extends Type {
                     JsonNode geoJsonCollectionFileContent;
                     try {
                         geoJsonCollectionFileContent = objectMapper.readTree(entryValue);
-                    } catch (JsonProcessingException e) {
+                    } catch (JacksonException e) {
                         throw new ProvisioningException("invalid format of geojson file " + entry.getName());
                     }
                     int geoJsonCollectionSize = 0;
@@ -1487,7 +1487,7 @@ public class CollectionType extends Type {
         JsonNode arrayYml;
         try {
             arrayYml = yamlReader.readTree(arrayYmlContent);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new ProvisioningException(ErrorCode.INTERNAL_INVALID_METADATA);
         }
         return arrayYml.get("size").asInt();

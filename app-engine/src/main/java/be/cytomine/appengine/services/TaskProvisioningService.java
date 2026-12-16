@@ -30,10 +30,6 @@ import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
@@ -50,6 +46,12 @@ import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletFileUpload;
 import org.apache.commons.io.IOUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import be.cytomine.appengine.dto.handlers.filestorage.Storage;
 import be.cytomine.appengine.dto.handlers.scheduler.CollectionSymlink;
@@ -131,9 +133,11 @@ public class TaskProvisioningService {
 
         if (value instanceof JsonNode) {
             try {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = JsonMapper.builder()
+                    .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .build();
                 genericParameterProvision = mapper.treeToValue((JsonNode) value, GenericParameterProvision.class);
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 log.info("ProvisionParameter: provision is not valid");
                 AppEngineError error = ErrorBuilder.build(
                     ErrorCode.INTERNAL_JSON_PROCESSING_ERROR,
@@ -215,7 +219,9 @@ public class TaskProvisioningService {
         for (JsonNode provision : provisions) {
             GenericParameterProvision genericParameterProvision = new GenericParameterProvision();
             try {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = JsonMapper.builder()
+                    .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .build();
                 genericParameterProvision = mapper.treeToValue(provision, GenericParameterProvision.class);
                 genericParameterProvision.setRunId(runId);
                 log.info(
@@ -230,7 +236,7 @@ public class TaskProvisioningService {
                 AppEngineError error = ErrorBuilder.build(e.getErrorCode(), parameterError);
                 multipleErrors.add(error);
                 continue;
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 log.info("ProvisionMultipleParameter: provision is not invalid json processing failed");
                 ParameterError parameterError = new ParameterError(genericParameterProvision.getParameterName());
                 AppEngineError error = ErrorBuilder.build(
@@ -1142,12 +1148,20 @@ public class TaskProvisioningService {
 
         // populate schedule object
         schedule.setLinks(links);
-        schedulerHandler.schedule(schedule);
-        log.info("Running Task: scheduling done");
 
         run.setState(TaskRunState.QUEUING);
         runRepository.saveAndFlush(run);
         log.info("Running Task: updated Run state to QUEUING");
+
+        try {
+            schedulerHandler.schedule(schedule);
+        } catch (SchedulingException e) {
+            run.setState(TaskRunState.FAILED);
+            runRepository.saveAndFlush(run);
+            log.info("Running Task: scheduling failed, updated Run state to FAILED");
+            throw e;
+        }
+        log.info("Running Task: scheduling done");
 
         StateAction action = createStateAction(run, TaskRunState.QUEUING);
         log.info("Running Task: scheduled");
@@ -1262,7 +1276,7 @@ public class TaskProvisioningService {
 
     private StateAction updateToFinished(Run run) throws ProvisioningException, FileStorageException {
         log.info("Provisioning: processing outputs...");
-        if (!run.getState().equals(TaskRunState.QUEUING)) {
+        if (notInOneOfSchedulerManagedStates(run)) {
             AppEngineError error = ErrorBuilder.build(ErrorCode.INTERNAL_INVALID_TASK_RUN_STATE);
             throw new ProvisioningException(error);
         }
@@ -1281,6 +1295,9 @@ public class TaskProvisioningService {
             );
             if (provisionFileData == null || provisionFileData.getEntryList().isEmpty()) {
                 if (!parameter.isOptional()) {
+                    run.setState(TaskRunState.FAILED);
+                    runRepository.saveAndFlush(run);
+                    log.info("Provisioning: missing output, state updated to FAILED");
                     AppEngineError error = ErrorBuilder.build(ErrorCode.INTERNAL_MISSING_OUTPUT_FILE_FOR_PARAMETER);
                     throw new ProvisioningException(error);
                 } else {
@@ -1378,13 +1395,15 @@ public class TaskProvisioningService {
 
         if (value instanceof JsonNode) {
             try {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = JsonMapper.builder()
+                    .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .build();
                 genericParameterProvision = mapper.treeToValue(
                     (JsonNode) value,
                     GenericParameterCollectionItemProvision.class
                 );
                 genericParameterProvision.setParameterName(name);
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 log.info("ProvisionCollectionItem: item provision is not valid");
                 AppEngineError error = ErrorBuilder.build(
                     ErrorCode.INTERNAL_JSON_PROCESSING_ERROR,

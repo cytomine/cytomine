@@ -42,6 +42,8 @@ import be.cytomine.appengine.models.task.Checksum;
 import be.cytomine.appengine.models.task.Parameter;
 import be.cytomine.appengine.models.task.ParameterType;
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEventDetails;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.models.task.TypePersistence;
 import be.cytomine.appengine.models.task.ValueType;
@@ -696,8 +698,8 @@ public class TaskProvisioningServiceTest {
         verify(runEventService).record(
             localRun.getId(),
             RunEventCode.SCHEDULING_FAILED,
-            java.util.Map.of(),
-            java.util.Map.of("error", "unavailable")
+            RunEventParams.none(),
+            RunEventDetails.builder().error("unavailable").build()
         );
     }
 
@@ -722,7 +724,7 @@ public class TaskProvisioningServiceTest {
         verify(runEventService).record(
             localRun.getId(),
             RunEventCode.OUTPUT_MISSING,
-            java.util.Map.of("name", "out")
+            RunEventParams.builder().name("out").build()
         );
     }
 
@@ -744,7 +746,7 @@ public class TaskProvisioningServiceTest {
         verify(runEventService).record(
             localRun.getId(),
             RunEventCode.CANCELLED,
-            java.util.Map.of("reason", "INPUT_PREPARATION_FAILED")
+            RunEventParams.builder().reason("INPUT_PREPARATION_FAILED").build()
         );
     }
 
@@ -761,7 +763,11 @@ public class TaskProvisioningServiceTest {
             new State(TaskRunState.FAILED, Optional.of("<script>alert(1)</script>"))
         );
 
-        verify(runEventService).record(localRun.getId(), RunEventCode.CANCELLED, java.util.Map.of("reason", "UNKNOWN"));
+        verify(runEventService).record(
+            localRun.getId(),
+            RunEventCode.CANCELLED,
+            RunEventParams.builder().reason("UNKNOWN").build()
+        );
     }
 
     @DisplayName("Refuse to cancel a run that was already submitted")

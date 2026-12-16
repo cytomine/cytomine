@@ -19,7 +19,6 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -86,6 +85,8 @@ import be.cytomine.appengine.models.task.Checksum;
 import be.cytomine.appengine.models.task.Parameter;
 import be.cytomine.appengine.models.task.ParameterType;
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEventDetails;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.models.task.Type;
 import be.cytomine.appengine.models.task.TypePersistence;
@@ -185,7 +186,8 @@ public class TaskProvisioningService {
         log.info("ProvisionParameter: saving provision in database...");
         saveInDatabase(name, provision, run);
         log.info("ProvisionParameter: saved");
-        runEventService.record(run.getId(), RunEventCode.INPUT_PROVISIONED, Map.of("name", name));
+        RunEventParams params = RunEventParams.builder().name(name).build();
+        runEventService.record(run.getId(), RunEventCode.INPUT_PROVISIONED, params);
 
         changeStateToProvisioned(run);
 
@@ -284,7 +286,11 @@ public class TaskProvisioningService {
             log.info("ProvisionMultipleParameter: saving provision in database...");
             saveInDatabase(parameterName, provision, run);
             log.info("ProvisionMultipleParameter: saved");
-            runEventService.record(run.getId(), RunEventCode.INPUT_PROVISIONED, Map.of("name", parameterName));
+            runEventService.record(
+                run.getId(),
+                RunEventCode.INPUT_PROVISIONED,
+                RunEventParams.builder().name(parameterName).build()
+            );
             JsonNode responseItem = getInputParameterType(parameterName, run)
                 .createInputProvisioningEndpointResponse(provision, run);
             response.add(responseItem);
@@ -301,10 +307,7 @@ public class TaskProvisioningService {
     }
 
     private void recordInputInvalid(Run run, String name, ErrorCode reason) {
-        Map<String, Object> params = new HashMap<>();
-        params.put("name", name == null ? "" : name);
-        params.put("reason", reason == null ? "" : reason.name());
-        runEventService.record(run.getId(), RunEventCode.INPUT_INVALID, params);
+        runEventService.record(run.getId(), RunEventCode.INPUT_INVALID, nameAndReason(name, reason));
     }
 
     @NotNull
@@ -694,7 +697,11 @@ public class TaskProvisioningService {
                     log.info("Posting Outputs Archive: output invalid (unknown output)");
                     run.setState(TaskRunState.FAILED);
                     runRepository.saveAndFlush(run);
-                    runEventService.record(run.getId(), RunEventCode.OUTPUT_UNKNOWN, Map.of("name", ze.getName()));
+                    runEventService.record(
+                        run.getId(),
+                        RunEventCode.OUTPUT_UNKNOWN,
+                        RunEventParams.builder().name(ze.getName()).build()
+                    );
                     log.info("Posting Outputs Archive: updated Run state to FAILED");
                     throw new ProvisioningException(error);
                 }
@@ -716,7 +723,9 @@ public class TaskProvisioningService {
                 runEventService.record(
                     run.getId(),
                     RunEventCode.OUTPUT_MISSING,
-                    Map.of("name", String.join(", ", remainingOutputs.stream().map(Parameter::getName).toList()))
+                    RunEventParams.builder()
+                        .name(String.join(", ", remainingOutputs.stream().map(Parameter::getName).toList()))
+                        .build()
                 );
                 log.info("Posting Outputs Archive: updated Run state to FAILED");
                 throw new ProvisioningException(error);
@@ -862,10 +871,14 @@ public class TaskProvisioningService {
     }
 
     private void recordOutputInvalid(Run run, String name, ErrorCode reason) {
-        Map<String, Object> params = new HashMap<>();
-        params.put("name", name == null ? "" : name);
-        params.put("reason", reason == null ? "" : reason.name());
-        runEventService.record(run.getId(), RunEventCode.OUTPUT_INVALID, params);
+        runEventService.record(run.getId(), RunEventCode.OUTPUT_INVALID, nameAndReason(name, reason));
+    }
+
+    private static RunEventParams nameAndReason(String name, ErrorCode reason) {
+        return RunEventParams.builder()
+            .name(name)
+            .reason(Optional.ofNullable(reason).map(ErrorCode::name).orElse(null))
+            .build();
     }
 
     private void saveOutput(Run run, Parameter currentOutput, StorageData outputValue)
@@ -1127,7 +1140,8 @@ public class TaskProvisioningService {
         run.setState(TaskRunState.FAILED);
         runRepository.saveAndFlush(run);
         String safeReason = reason.filter(value -> CANCEL_REASON_PATTERN.matcher(value).matches()).orElse("UNKNOWN");
-        runEventService.record(run.getId(), RunEventCode.CANCELLED, Map.of("reason", safeReason));
+        RunEventParams params = RunEventParams.builder().reason(safeReason).build();
+        runEventService.record(run.getId(), RunEventCode.CANCELLED, params);
         log.info("Cancelling Run: updated Run state to FAILED");
 
         return createStateAction(run, TaskRunState.FAILED);
@@ -1226,8 +1240,8 @@ public class TaskProvisioningService {
             runEventService.record(
                 run.getId(),
                 RunEventCode.SCHEDULING_FAILED,
-                Map.of(),
-                Map.of("error", String.valueOf(e.getMessage()))
+                RunEventParams.none(),
+                RunEventDetails.builder().error(e.getMessage()).build()
             );
             log.info("Running Task: scheduling failed, updated Run state to FAILED");
             throw e;
@@ -1377,7 +1391,7 @@ public class TaskProvisioningService {
                     runEventService.record(
                         run.getId(),
                         RunEventCode.OUTPUT_MISSING,
-                        Map.of("name", parameter.getName())
+                        RunEventParams.builder().name(parameter.getName()).build()
                     );
                     log.info("Provisioning: missing output, state updated to FAILED");
                     AppEngineError error = ErrorBuilder.build(ErrorCode.INTERNAL_MISSING_OUTPUT_FILE_FOR_PARAMETER);

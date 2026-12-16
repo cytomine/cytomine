@@ -1,6 +1,5 @@
 package be.cytomine.appengine.handlers.scheduler.impl.utils;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,6 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEventDetails;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.repositories.RunRepository;
 import be.cytomine.appengine.services.RunEventService;
@@ -84,7 +85,12 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         log.info("Pod Informer: pod {} deleted", pod.getMetadata().getName());
         if (updateRun(pod, TaskRunState.FAILED)) {
             UUID runId = getRunId(pod);
-            runEventService.record(runId, RunEventCode.RUN_STOPPED, Map.of(), details("pod", podName(pod)));
+            runEventService.record(
+                runId,
+                RunEventCode.RUN_STOPPED,
+                RunEventParams.none(),
+                RunEventDetails.builder().pod(podName(pod)).build()
+            );
         }
     }
 
@@ -109,13 +115,13 @@ public class PodInformer implements ResourceEventHandler<Pod> {
                 ? RunEventCode.IMAGE_PULL_FAILED
                 : RunEventCode.CONTAINER_START_FAILED;
             if (updateRun(pod, TaskRunState.FAILED)) {
-                runEventService.record(run.getId(), code, Map.of(), details(
-                    "pod", podName(pod),
-                    "container", fatal.get().getName(),
-                    "image", fatal.get().getImage(),
-                    "reason", waiting.getReason(),
-                    "message", waiting.getMessage()
-                ));
+                runEventService.record(run.getId(), code, RunEventParams.none(), RunEventDetails.builder()
+                    .pod(podName(pod))
+                    .container(fatal.get().getName())
+                    .image(fatal.get().getImage())
+                    .reason(waiting.getReason())
+                    .message(waiting.getMessage())
+                    .build());
                 deletePod(pod);
             }
             return;
@@ -124,10 +130,20 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         TaskRunState target = resolveState(status);
         boolean failing = target == TaskRunState.FAILED;
         if (target != null && !failing && updateRun(pod, target)) {
-            Map<String, Object> podDetails = details("pod", podName(pod), "node", nodeName(pod));
+            RunEventDetails podDetails = podDetails(pod);
             switch (target) {
-                case QUEUED -> runEventService.record(run.getId(), RunEventCode.QUEUED, Map.of(), podDetails);
-                case PENDING -> runEventService.record(run.getId(), RunEventCode.SCHEDULED, Map.of(), podDetails);
+                case QUEUED -> runEventService.record(
+                    run.getId(),
+                    RunEventCode.QUEUED,
+                    RunEventParams.none(),
+                    podDetails
+                );
+                case PENDING -> runEventService.record(
+                    run.getId(),
+                    RunEventCode.SCHEDULED,
+                    RunEventParams.none(),
+                    podDetails
+                );
                 default -> {
                 }
             }
@@ -152,7 +168,7 @@ public class PodInformer implements ResourceEventHandler<Pod> {
                 run.getId(),
                 RunEventCode.WAITING_FOR_RESOURCES,
                 requestedResources(run),
-                details("pod", podName(pod), "schedulerMessage", schedulerMessage)
+                RunEventDetails.builder().pod(podName(pod)).schedulerMessage(schedulerMessage).build()
             );
         }
 
@@ -174,13 +190,12 @@ public class PodInformer implements ResourceEventHandler<Pod> {
                 terminated.getReason(),
                 terminated.getMessage()
             );
-            runEventService.record(run.getId(), RunEventCode.INPUT_TRANSFER_FAILED, Map.of(), details(
-                "pod", podName(pod),
-                "container", failedInit.get().getName(),
-                "exitCode", terminated.getExitCode(),
-                "reason", terminated.getReason(),
-                "message", terminated.getMessage()
-            ));
+            runEventService.record(
+                run.getId(),
+                RunEventCode.INPUT_TRANSFER_FAILED,
+                RunEventParams.none(),
+                containerDetails(pod, failedInit.get().getName(), terminated)
+            );
         }
 
         Optional<ContainerStatus> task = Optional.ofNullable(status.getContainerStatuses()).orElse(List.of())
@@ -206,8 +221,8 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         runEventService.record(
             run.getId(),
             RunEventCode.STARTED,
-            Map.of(),
-            details("pod", podName(pod), "node", nodeName(pod))
+            RunEventParams.none(),
+            podDetails(pod)
         );
     }
 
@@ -219,13 +234,12 @@ public class PodInformer implements ResourceEventHandler<Pod> {
                 terminated.getReason(),
                 terminated.getMessage()
             );
-            runEventService.record(run.getId(), RunEventCode.CONTAINER_START_FAILED, Map.of(), details(
-                "pod", podName(pod),
-                "container", TASK_CONTAINER,
-                "exitCode", terminated.getExitCode(),
-                "reason", terminated.getReason(),
-                "message", terminated.getMessage()
-            ));
+            runEventService.record(
+                run.getId(),
+                RunEventCode.CONTAINER_START_FAILED,
+                RunEventParams.none(),
+                containerDetails(pod, TASK_CONTAINER, terminated)
+            );
             return;
         }
 
@@ -237,34 +251,40 @@ public class PodInformer implements ResourceEventHandler<Pod> {
             terminated.getReason(),
             terminated.getMessage()
         );
-        Map<String, Object> terminationDetails = details(
-            "pod", podName(pod),
-            "reason", terminated.getReason(),
-            "message", terminated.getMessage()
-        );
+        RunEventDetails terminationDetails = RunEventDetails.builder()
+            .pod(podName(pod))
+            .reason(terminated.getReason())
+            .message(terminated.getMessage())
+            .build();
         if ("OOMKilled".equals(terminated.getReason())) {
-            Map<String, Object> params = new HashMap<>();
-            params.put("ram", run.getTask() == null ? "" : String.valueOf(run.getTask().getRam()));
+            RunEventParams params = RunEventParams.builder()
+                .ram(Optional.ofNullable(run.getTask()).map(Task::getRam).orElse(null))
+                .build();
             runEventService.record(run.getId(), RunEventCode.OUT_OF_MEMORY, params, terminationDetails);
             return;
         }
 
         Integer exitCode = terminated.getExitCode();
-        Map<String, Object> params = Map.of("exitCode", exitCode == null ? -1 : exitCode);
+        RunEventParams params = RunEventParams.builder().exitCode(exitCode == null ? -1 : exitCode).build();
         RunEventCode code = Objects.equals(exitCode, 0) ? RunEventCode.TASK_EXITED : RunEventCode.TASK_FAILED;
         runEventService.record(run.getId(), code, params, terminationDetails);
     }
 
     private void recordFailure(Run run, Pod pod, PodStatus status) {
         String phase = status == null ? null : status.getPhase();
-        Map<String, Object> failureDetails = details(
-            "pod", podName(pod),
-            "phase", phase,
-            "reason", status == null ? null : status.getReason(),
-            "message", status == null ? null : status.getMessage()
-        );
+        RunEventDetails failureDetails = RunEventDetails.builder()
+            .pod(podName(pod))
+            .phase(phase)
+            .reason(status == null ? null : status.getReason())
+            .message(status == null ? null : status.getMessage())
+            .build();
         if ("Succeeded".equals(phase)) {
-            runEventService.record(run.getId(), RunEventCode.OUTPUTS_NOT_RECEIVED, Map.of(), failureDetails);
+            runEventService.record(
+                run.getId(),
+                RunEventCode.OUTPUTS_NOT_RECEIVED,
+                RunEventParams.none(),
+                failureDetails
+            );
             return;
         }
 
@@ -272,19 +292,22 @@ public class PodInformer implements ResourceEventHandler<Pod> {
             .stream()
             .anyMatch(event -> event.getLevel() == RunEventLevel.ERROR);
         if (!explained) {
-            runEventService.record(run.getId(), RunEventCode.RUN_STOPPED, Map.of(), failureDetails);
+            runEventService.record(run.getId(), RunEventCode.RUN_STOPPED, RunEventParams.none(), failureDetails);
         }
     }
 
-    private static Map<String, Object> details(Object... keysAndValues) {
-        Map<String, Object> details = new HashMap<>();
-        for (int i = 0; i + 1 < keysAndValues.length; i += 2) {
-            Object value = keysAndValues[i + 1];
-            if (value != null && !String.valueOf(value).isBlank()) {
-                details.put(String.valueOf(keysAndValues[i]), value);
-            }
-        }
-        return details;
+    private static RunEventDetails podDetails(Pod pod) {
+        return RunEventDetails.builder().pod(podName(pod)).node(nodeName(pod)).build();
+    }
+
+    private static RunEventDetails containerDetails(Pod pod, String container, ContainerStateTerminated terminated) {
+        return RunEventDetails.builder()
+            .pod(podName(pod))
+            .container(container)
+            .exitCode(terminated.getExitCode())
+            .reason(terminated.getReason())
+            .message(terminated.getMessage())
+            .build();
     }
 
     private static String podName(Pod pod) {
@@ -295,15 +318,10 @@ public class PodInformer implements ResourceEventHandler<Pod> {
         return pod.getSpec() == null ? null : pod.getSpec().getNodeName();
     }
 
-    private Map<String, Object> requestedResources(Run run) {
-        Map<String, Object> params = new HashMap<>();
-        Task task = run.getTask();
-        if (task != null) {
-            params.put("cpus", task.getCpus());
-            params.put("ram", String.valueOf(task.getRam()));
-            params.put("gpus", task.getGpus());
-        }
-        return params;
+    private RunEventParams requestedResources(Run run) {
+        return Optional.ofNullable(run.getTask())
+            .map(task -> RunEventParams.builder().cpus(task.getCpus()).ram(task.getRam()).gpus(task.getGpus()).build())
+            .orElseGet(RunEventParams::none);
     }
 
     private ContainerStateTerminated terminated(ContainerStatus containerStatus) {

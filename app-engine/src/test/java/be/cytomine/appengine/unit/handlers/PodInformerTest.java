@@ -30,6 +30,8 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import be.cytomine.appengine.handlers.scheduler.impl.utils.PodInformer;
 import be.cytomine.appengine.models.task.Run;
 import be.cytomine.appengine.models.task.RunEvent;
+import be.cytomine.appengine.models.task.RunEventDetails;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.repositories.RunRepository;
 import be.cytomine.appengine.services.RunEventService;
@@ -40,7 +42,6 @@ import be.cytomine.appengine.states.TaskRunState;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -131,7 +132,7 @@ public class PodInformerTest {
         assertEquals(TaskRunState.QUEUED, run.getState());
         assertNotNull(run.getLastStateTransitionAt());
         verify(runRepository).saveAndFlush(run);
-        verify(runEventService).record(eq(run.getId()), eq(RunEventCode.QUEUED), eq(Map.of()), anyMap());
+        verifyRecorded(RunEventCode.QUEUED);
     }
 
     @DisplayName("Record the requested resources when no node can take the pod")
@@ -150,8 +151,11 @@ public class PodInformerTest {
         verify(runEventService).record(
             eq(run.getId()),
             eq(RunEventCode.WAITING_FOR_RESOURCES),
-            eq(Map.of("cpus", 2, "ram", "4Gi", "gpus", 0)),
-            eq(Map.of("pod", "task-" + run.getId(), "schedulerMessage", "0/1 nodes are available"))
+            eq(RunEventParams.builder().cpus(2).ram("4Gi").gpus(0).build()),
+            eq(RunEventDetails.builder()
+                .pod("task-" + run.getId())
+                .schedulerMessage("0/1 nodes are available")
+                .build())
         );
     }
 
@@ -167,7 +171,7 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Pending")), pod(status));
 
         assertEquals(TaskRunState.PENDING, run.getState());
-        verify(runEventService).record(eq(run.getId()), eq(RunEventCode.SCHEDULED), eq(Map.of()), anyMap());
+        verifyRecorded(RunEventCode.SCHEDULED);
     }
 
     @DisplayName("Set RUNNING and record the start when the app container runs")
@@ -178,7 +182,7 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Pending")), pod(runningTask()));
 
         assertEquals(TaskRunState.RUNNING, run.getState());
-        verify(runEventService).record(eq(run.getId()), eq(RunEventCode.STARTED), eq(Map.of()), anyMap());
+        verifyRecorded(RunEventCode.STARTED);
     }
 
     @DisplayName("Never move a run backwards")
@@ -202,8 +206,9 @@ public class PodInformerTest {
         assertEquals(TaskRunState.FINISHED, run.getState());
         verify(runRepository, never()).saveAndFlush(any());
         verify(runEventService, never()).record(any(), any());
-        verify(runEventService, never()).record(any(), any(), anyMap());
-        verify(runEventService, never()).record(any(), any(), anyMap(), anyMap());
+        verify(runEventService, never()).record(any(), any(), any(RunEventParams.class));
+        verify(runEventService, never())
+            .record(any(), any(), any(RunEventParams.class), any(RunEventDetails.class));
     }
 
     @DisplayName("Record the exit code when the task container ends successfully")
@@ -220,8 +225,8 @@ public class PodInformerTest {
         verify(runEventService).record(
             eq(run.getId()),
             eq(RunEventCode.TASK_EXITED),
-            eq(Map.of("exitCode", 0)),
-            anyMap()
+            eq(RunEventParams.builder().exitCode(0).build()),
+            any(RunEventDetails.class)
         );
     }
 
@@ -237,12 +242,17 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Pending")), pod(status));
 
         InOrder order = inOrder(runEventService);
-        order.verify(runEventService).record(eq(run.getId()), eq(RunEventCode.STARTED), eq(Map.of()), anyMap());
+        order.verify(runEventService).record(
+            eq(run.getId()),
+            eq(RunEventCode.STARTED),
+            eq(RunEventParams.none()),
+            any(RunEventDetails.class)
+        );
         order.verify(runEventService).record(
             eq(run.getId()),
             eq(RunEventCode.TASK_EXITED),
-            eq(Map.of("exitCode", 0)),
-            anyMap()
+            eq(RunEventParams.builder().exitCode(0).build()),
+            any(RunEventDetails.class)
         );
     }
 
@@ -261,11 +271,11 @@ public class PodInformerTest {
         verify(runEventService).record(
             eq(run.getId()),
             eq(RunEventCode.CONTAINER_START_FAILED),
-            eq(Map.of()),
-            anyMap()
+            eq(RunEventParams.none()),
+            any(RunEventDetails.class)
         );
-        verify(runEventService, never()).record(eq(run.getId()), eq(RunEventCode.STARTED), anyMap(), anyMap());
-        verify(runEventService, never()).record(eq(run.getId()), eq(RunEventCode.TASK_FAILED), anyMap(), anyMap());
+        verifyNotRecorded(RunEventCode.STARTED);
+        verifyNotRecorded(RunEventCode.TASK_FAILED);
     }
 
     @DisplayName("Do not record a start when only the helper containers run")
@@ -276,7 +286,7 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Pending")), pod(phase("Running")));
 
         assertEquals(TaskRunState.RUNNING, run.getState());
-        verify(runEventService, never()).record(eq(run.getId()), eq(RunEventCode.STARTED), anyMap(), anyMap());
+        verifyNotRecorded(RunEventCode.STARTED);
     }
 
     @DisplayName("Record a task failure with its exit code")
@@ -293,8 +303,8 @@ public class PodInformerTest {
         verify(runEventService).record(
             eq(run.getId()),
             eq(RunEventCode.TASK_FAILED),
-            eq(Map.of("exitCode", 3)),
-            anyMap()
+            eq(RunEventParams.builder().exitCode(3).build()),
+            any(RunEventDetails.class)
         );
     }
 
@@ -312,8 +322,8 @@ public class PodInformerTest {
         verify(runEventService).record(
             eq(run.getId()),
             eq(RunEventCode.OUT_OF_MEMORY),
-            eq(Map.of("ram", "4Gi")),
-            anyMap()
+            eq(RunEventParams.builder().ram("4Gi").build()),
+            any(RunEventDetails.class)
         );
     }
 
@@ -334,15 +344,15 @@ public class PodInformerTest {
             LocalDateTime.now(),
             RunEventLevel.ERROR,
             RunEventCode.INPUT_TRANSFER_FAILED,
-            Map.of()
+            RunEventParams.none()
         );
         when(runEventService.getEvents(run.getId())).thenReturn(List.of(recorded));
 
         podInformer.onUpdate(pod(phase("Pending")), pod(status));
 
         assertEquals(TaskRunState.FAILED, run.getState());
-        verify(runEventService).record(eq(run.getId()), eq(RunEventCode.INPUT_TRANSFER_FAILED), eq(Map.of()), anyMap());
-        verify(runEventService, never()).record(eq(run.getId()), eq(RunEventCode.RUN_STOPPED), anyMap(), anyMap());
+        verifyRecorded(RunEventCode.INPUT_TRANSFER_FAILED);
+        verifyNotRecorded(RunEventCode.RUN_STOPPED);
     }
 
     @DisplayName("Record a generic stop when the pod failed without a known reason")
@@ -354,7 +364,7 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Running")), pod(phase("Failed")));
 
         assertEquals(TaskRunState.FAILED, run.getState());
-        verify(runEventService).record(eq(run.getId()), eq(RunEventCode.RUN_STOPPED), eq(Map.of()), anyMap());
+        verifyRecorded(RunEventCode.RUN_STOPPED);
     }
 
     @DisplayName("Record missing outputs when the pod succeeded without the outputs being received")
@@ -365,7 +375,7 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Running")), pod(phase("Succeeded")));
 
         assertEquals(TaskRunState.FAILED, run.getState());
-        verify(runEventService).record(eq(run.getId()), eq(RunEventCode.OUTPUTS_NOT_RECEIVED), eq(Map.of()), anyMap());
+        verifyRecorded(RunEventCode.OUTPUTS_NOT_RECEIVED);
     }
 
     @DisplayName("Fail, record and delete the pod when the task image cannot be pulled")
@@ -386,7 +396,7 @@ public class PodInformerTest {
         podInformer.onUpdate(pod(phase("Pending")), pod(status));
 
         assertEquals(TaskRunState.FAILED, run.getState());
-        verify(runEventService).record(eq(run.getId()), eq(RunEventCode.IMAGE_PULL_FAILED), eq(Map.of()), anyMap());
+        verifyRecorded(RunEventCode.IMAGE_PULL_FAILED);
         verify(podResource).delete();
     }
 
@@ -398,7 +408,7 @@ public class PodInformerTest {
         podInformer.onDelete(pod(phase("Running")), false);
 
         assertEquals(TaskRunState.FAILED, run.getState());
-        verify(runEventService).record(eq(run.getId()), eq(RunEventCode.RUN_STOPPED), eq(Map.of()), anyMap());
+        verifyRecorded(RunEventCode.RUN_STOPPED);
     }
 
     @DisplayName("Retry when the run was updated concurrently")
@@ -416,7 +426,7 @@ public class PodInformerTest {
 
         verify(runRepository).saveAndFlush(fresh);
         assertEquals(TaskRunState.RUNNING, fresh.getState());
-        verify(runEventService).record(eq(run.getId()), eq(RunEventCode.STARTED), eq(Map.of()), anyMap());
+        verifyRecorded(RunEventCode.STARTED);
     }
 
     @DisplayName("Ignore pods without a run id label")
@@ -430,5 +440,15 @@ public class PodInformerTest {
         podInformer.onAdd(pod);
 
         verify(runRepository, never()).findById(any());
+    }
+
+    private void verifyRecorded(RunEventCode code) {
+        verify(runEventService)
+            .record(eq(run.getId()), eq(code), eq(RunEventParams.none()), any(RunEventDetails.class));
+    }
+
+    private void verifyNotRecorded(RunEventCode code) {
+        verify(runEventService, never())
+            .record(eq(run.getId()), eq(code), any(RunEventParams.class), any(RunEventDetails.class));
     }
 }

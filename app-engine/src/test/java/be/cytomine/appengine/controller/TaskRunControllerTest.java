@@ -3,7 +3,6 @@ package be.cytomine.appengine.controller;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -41,6 +40,8 @@ import be.cytomine.appengine.exceptions.ProvisioningException;
 import be.cytomine.appengine.handlers.SchedulerHandler;
 import be.cytomine.appengine.models.task.Run;
 import be.cytomine.appengine.models.task.RunEvent;
+import be.cytomine.appengine.models.task.RunEventDetails;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.models.task.ValueType;
 import be.cytomine.appengine.repositories.RunRepository;
@@ -307,11 +308,11 @@ class TaskRunControllerTest {
         UUID runId = randomUUID();
         RunEvent created = new RunEvent(
             randomUUID(), runId, LocalDateTime.now().minusMinutes(1),
-            RunEventLevel.INFO, RunEventCode.RUN_CREATED, Map.of()
+            RunEventLevel.INFO, RunEventCode.RUN_CREATED, RunEventParams.none()
         );
         RunEvent failed = new RunEvent(
             randomUUID(), runId, LocalDateTime.now(),
-            RunEventLevel.ERROR, RunEventCode.TASK_FAILED, Map.of("exitCode", 3)
+            RunEventLevel.ERROR, RunEventCode.TASK_FAILED, RunEventParams.builder().exitCode(3).build()
         );
         when(runRepository.existsById(runId)).thenReturn(true);
         when(runEventService.getEvents(runId)).thenReturn(List.of(created, failed));
@@ -330,8 +331,8 @@ class TaskRunControllerTest {
         UUID runId = randomUUID();
         RunEvent failed = new RunEvent(
             randomUUID(), runId, LocalDateTime.now(),
-            RunEventLevel.ERROR, RunEventCode.IMAGE_PULL_FAILED, Map.of(),
-            Map.of("reason", "ImagePullBackOff")
+            RunEventLevel.ERROR, RunEventCode.IMAGE_PULL_FAILED, RunEventParams.none(),
+            RunEventDetails.builder().reason("ImagePullBackOff").build()
         );
         when(runRepository.existsById(runId)).thenReturn(true);
         when(runEventService.getEvents(runId)).thenReturn(List.of(failed));

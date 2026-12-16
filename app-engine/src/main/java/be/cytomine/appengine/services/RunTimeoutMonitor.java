@@ -3,7 +3,6 @@ package be.cytomine.appengine.services;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
@@ -17,6 +16,7 @@ import org.springframework.stereotype.Service;
 import be.cytomine.appengine.exceptions.SchedulingException;
 import be.cytomine.appengine.handlers.SchedulerHandler;
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.repositories.RunRepository;
 import be.cytomine.appengine.states.RunEventCode;
 import be.cytomine.appengine.states.TaskRunState;
@@ -90,7 +90,7 @@ public class RunTimeoutMonitor {
                 log.info("Run Timeout Monitor: run {} changed concurrently, skipping", run.getId());
                 continue;
             }
-            runEventService.record(run.getId(), reason, Map.of("timeout", timeout.toString()));
+            runEventService.record(run.getId(), reason, RunEventParams.builder().timeout(timeout.toString()).build());
 
             if (!hasPod) {
                 continue;

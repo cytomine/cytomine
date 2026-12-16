@@ -1,8 +1,6 @@
 package be.cytomine.appengine.models.task;
 
 import java.time.LocalDateTime;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -50,11 +48,11 @@ public class RunEvent {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "params", columnDefinition = "jsonb")
-    private Map<String, Object> params = new HashMap<>();
+    private RunEventParams params = RunEventParams.none();
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "details", columnDefinition = "jsonb")
-    private Map<String, Object> details = new HashMap<>();
+    private RunEventDetails details = RunEventDetails.none();
 
     public RunEvent(
         UUID id,
@@ -62,8 +60,8 @@ public class RunEvent {
         LocalDateTime createdAt,
         RunEventLevel level,
         RunEventCode code,
-        Map<String, Object> params
+        RunEventParams params
     ) {
-        this(id, runId, createdAt, level, code, params, new HashMap<>());
+        this(id, runId, createdAt, level, code, params, RunEventDetails.none());
     }
 }

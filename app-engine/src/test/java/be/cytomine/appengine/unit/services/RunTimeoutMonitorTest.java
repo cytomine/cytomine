@@ -3,7 +3,6 @@ package be.cytomine.appengine.unit.services;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -20,6 +19,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import be.cytomine.appengine.handlers.SchedulerHandler;
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.repositories.RunRepository;
 import be.cytomine.appengine.services.RunEventService;
 import be.cytomine.appengine.services.RunTimeoutMonitor;
@@ -96,8 +96,8 @@ public class RunTimeoutMonitorTest {
         verify(runRepository).saveAndFlush(pending);
         verify(schedulerHandler).deleteRun(queued);
         verify(schedulerHandler).deleteRun(pending);
-        verify(runEventService).record(queued.getId(), RunEventCode.QUEUE_TIMEOUT, Map.of("timeout", "PT5M"));
-        verify(runEventService).record(pending.getId(), RunEventCode.START_TIMEOUT, Map.of("timeout", "PT30M"));
+        verify(runEventService).record(queued.getId(), RunEventCode.QUEUE_TIMEOUT, timeout("PT5M"));
+        verify(runEventService).record(pending.getId(), RunEventCode.START_TIMEOUT, timeout("PT30M"));
     }
 
     @DisplayName("Skip a run that was updated concurrently")
@@ -126,7 +126,11 @@ public class RunTimeoutMonitorTest {
 
         assertEquals(TaskRunState.FAILED, created.getState());
         verify(runRepository).saveAndFlush(created);
-        verify(runEventService).record(created.getId(), RunEventCode.LAUNCH_TIMEOUT, Map.of("timeout", "PT1H"));
+        verify(runEventService).record(created.getId(), RunEventCode.LAUNCH_TIMEOUT, timeout("PT1H"));
         verify(schedulerHandler, never()).deleteRun(any());
+    }
+
+    private static RunEventParams timeout(String value) {
+        return RunEventParams.builder().timeout(value).build();
     }
 }

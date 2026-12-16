@@ -2,7 +2,6 @@ package be.cytomine.appengine.unit.services;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -18,6 +17,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import be.cytomine.appengine.models.task.RunEvent;
+import be.cytomine.appengine.models.task.RunEventDetails;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.repositories.RunEventRepository;
 import be.cytomine.appengine.services.RunEventService;
 import be.cytomine.appengine.states.RunEventCode;
@@ -60,7 +61,7 @@ public class RunEventServiceTest {
     public void recordShouldSaveEvent() {
         when(runEventRepository.findAllByRunIdAndCode(runId, RunEventCode.TASK_FAILED)).thenReturn(List.of());
 
-        runEventService.record(runId, RunEventCode.TASK_FAILED, Map.of("exitCode", 3));
+        runEventService.record(runId, RunEventCode.TASK_FAILED, RunEventParams.builder().exitCode(3).build());
 
         ArgumentCaptor<RunEvent> captor = ArgumentCaptor.forClass(RunEvent.class);
         verify(runEventRepository).saveAndFlush(captor.capture());
@@ -68,7 +69,7 @@ public class RunEventServiceTest {
         assertEquals(runId, saved.getRunId());
         assertEquals(RunEventCode.TASK_FAILED, saved.getCode());
         assertEquals(RunEventLevel.ERROR, saved.getLevel());
-        assertEquals(Map.of("exitCode", 3), saved.getParams());
+        assertEquals(RunEventParams.builder().exitCode(3).build(), saved.getParams());
     }
 
     @DisplayName("Skip an event already recorded with the same parameters")
@@ -80,12 +81,12 @@ public class RunEventServiceTest {
             LocalDateTime.now(),
             RunEventLevel.INFO,
             RunEventCode.INPUT_PROVISIONED,
-            Map.of("name", "input")
+            name("input")
         );
         when(runEventRepository.findAllByRunIdAndCode(runId, RunEventCode.INPUT_PROVISIONED))
             .thenReturn(List.of(existing));
 
-        runEventService.record(runId, RunEventCode.INPUT_PROVISIONED, Map.of("name", "input"));
+        runEventService.record(runId, RunEventCode.INPUT_PROVISIONED, name("input"));
 
         verify(runEventRepository, never()).saveAndFlush(any());
     }
@@ -99,12 +100,12 @@ public class RunEventServiceTest {
             LocalDateTime.now(),
             RunEventLevel.INFO,
             RunEventCode.INPUT_PROVISIONED,
-            Map.of("name", "first")
+            name("first")
         );
         when(runEventRepository.findAllByRunIdAndCode(runId, RunEventCode.INPUT_PROVISIONED))
             .thenReturn(List.of(existing));
 
-        runEventService.record(runId, RunEventCode.INPUT_PROVISIONED, Map.of("name", "second"));
+        runEventService.record(runId, RunEventCode.INPUT_PROVISIONED, name("second"));
 
         verify(runEventRepository).saveAndFlush(any(RunEvent.class));
     }
@@ -142,12 +143,19 @@ public class RunEventServiceTest {
         runEventService.record(
             runId,
             RunEventCode.IMAGE_PULL_FAILED,
-            Map.of(),
-            Map.of("container", "task", "reason", "ImagePullBackOff")
+            RunEventParams.none(),
+            RunEventDetails.builder().container("task").reason("ImagePullBackOff").build()
         );
 
         ArgumentCaptor<RunEvent> captor = ArgumentCaptor.forClass(RunEvent.class);
         verify(runEventRepository).saveAndFlush(captor.capture());
-        assertEquals(Map.of("container", "task", "reason", "ImagePullBackOff"), captor.getValue().getDetails());
+        assertEquals(
+            RunEventDetails.builder().container("task").reason("ImagePullBackOff").build(),
+            captor.getValue().getDetails()
+        );
+    }
+
+    private static RunEventParams name(String value) {
+        return RunEventParams.builder().name(value).build();
     }
 }

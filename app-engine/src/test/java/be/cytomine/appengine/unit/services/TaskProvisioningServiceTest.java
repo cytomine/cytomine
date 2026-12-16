@@ -736,7 +736,7 @@ public class TaskProvisioningServiceTest {
 
         StateAction result = taskProvisioningService.updateRunState(
             localRun.getId().toString(),
-            new State(TaskRunState.FAILED, "INPUT_PREPARATION_FAILED")
+            new State(TaskRunState.FAILED, Optional.of("INPUT_PREPARATION_FAILED"))
         );
 
         assertEquals(TaskRunState.FAILED, result.resource().state());
@@ -758,7 +758,7 @@ public class TaskProvisioningServiceTest {
 
         taskProvisioningService.updateRunState(
             localRun.getId().toString(),
-            new State(TaskRunState.FAILED, "<script>alert(1)</script>")
+            new State(TaskRunState.FAILED, Optional.of("<script>alert(1)</script>"))
         );
 
         verify(runEventService).record(localRun.getId(), RunEventCode.CANCELLED, java.util.Map.of("reason", "UNKNOWN"));
@@ -775,7 +775,7 @@ public class TaskProvisioningServiceTest {
             ProvisioningException.class,
             () -> taskProvisioningService.updateRunState(
                 localRun.getId().toString(),
-                new State(TaskRunState.FAILED, "INPUT_PREPARATION_FAILED")
+                new State(TaskRunState.FAILED, Optional.of("INPUT_PREPARATION_FAILED"))
             )
         );
         assertEquals(TaskRunState.QUEUED, localRun.getState());

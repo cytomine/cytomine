@@ -1117,7 +1117,7 @@ public class TaskProvisioningService {
         };
     }
 
-    private StateAction cancel(Run run, String reason) throws ProvisioningException {
+    private StateAction cancel(Run run, Optional<String> reason) throws ProvisioningException {
         log.info("Cancelling Run: validating state...");
         if (run.getState() != TaskRunState.CREATED && run.getState() != TaskRunState.PROVISIONED) {
             AppEngineError error = ErrorBuilder.build(ErrorCode.INTERNAL_INVALID_TASK_RUN_STATE);
@@ -1126,7 +1126,7 @@ public class TaskProvisioningService {
 
         run.setState(TaskRunState.FAILED);
         runRepository.saveAndFlush(run);
-        String safeReason = reason != null && CANCEL_REASON_PATTERN.matcher(reason).matches() ? reason : "UNKNOWN";
+        String safeReason = reason.filter(value -> CANCEL_REASON_PATTERN.matcher(value).matches()).orElse("UNKNOWN");
         runEventService.record(run.getId(), RunEventCode.CANCELLED, Map.of("reason", safeReason));
         log.info("Cancelling Run: updated Run state to FAILED");
 

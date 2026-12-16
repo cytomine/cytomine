@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -23,6 +24,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import be.cytomine.appengine.controllers.TaskRunController;
+import be.cytomine.appengine.dto.inputs.task.State;
 import be.cytomine.appengine.dto.inputs.task.TaskRunParameterValue;
 import be.cytomine.appengine.dto.inputs.task.types.bool.BooleanValue;
 import be.cytomine.appengine.dto.inputs.task.types.collection.CollectionItemValue;
@@ -60,6 +62,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -361,5 +364,29 @@ class TaskRunControllerTest {
             .andExpect(status().isInternalServerError())
             .andExpect(content().string(not(containsString("app-engine-tasks"))))
             .andExpect(content().string(not(containsString("task-123"))));
+    }
+
+    static Stream<Arguments> stateActionBodies() {
+        return Stream.of(
+            Arguments.of("{\"desired\": \"FAILED\", \"reason\": \"LAUNCH_FAILED\"}", Optional.of("LAUNCH_FAILED")),
+            Arguments.of("{\"desired\": \"FAILED\", \"reason\": null}", Optional.empty()),
+            Arguments.of("{\"desired\": \"FAILED\"}", Optional.empty())
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("stateActionBodies")
+    void updateStateShouldReadOptionalReason(String body, Optional<String> expectedReason) throws Exception {
+        String runId = randomUUID().toString();
+
+        mockMvc.perform(post(baseUrl() + "/" + runId + "/state-actions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<State> captor = ArgumentCaptor.forClass(State.class);
+        verify(taskProvisioningService).updateRunState(eq(runId), captor.capture());
+        assertThat(captor.getValue().desired()).isEqualTo(TaskRunState.FAILED);
+        assertThat(captor.getValue().reason()).isEqualTo(expectedReason);
     }
 }

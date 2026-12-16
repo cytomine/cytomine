@@ -33,6 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import be.cytomine.dto.Account;
+import be.cytomine.repository.security.UserRepository;
 import be.cytomine.service.utils.Validation;
 import be.cytomine.service.utils.ValidationFor;
 
@@ -51,6 +52,8 @@ public class AccountService {
     private static final String IMPERSONATION_ROLE = "impersonation";
 
     private final Keycloak keycloak;
+
+    private final UserRepository userRepository;
 
     @Value("${keycloak-client.target.client-id}")
     private String clientId;
@@ -74,6 +77,13 @@ public class AccountService {
         Validation validation = validateAccount(account, ValidationFor.CREATE);
         if (!validation.ok()) {
             throw new UserManagementException("account data is invalid", 400);
+        }
+        if (userRepository.existsByUsernameIgnoreCase(account.username())) {
+            log.warn("Account {} not created: username belongs to an existing or deleted user", account.username());
+            throw new UserManagementException(
+                ErrorCode.CORE_USERNAME_NOT_REUSABLE.toString(),
+                HttpStatus.CONFLICT.value()
+            );
         }
 
         UserRepresentation user = getAccountRepresentation(account);
@@ -410,6 +420,14 @@ public class AccountService {
             false, ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(Error.of(ErrorCode.CORE_INVALID_ACCOUNT, errors))
         );
+    }
+
+    public void deleteAfterFailedCreation(String username) {
+        try {
+            delete(username);
+        } catch (RuntimeException e) {
+            log.error("Account {} could not be removed after a failed creation", username, e);
+        }
     }
 
     public void delete(String username) throws UserManagementException {

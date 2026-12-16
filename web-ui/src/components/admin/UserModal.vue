@@ -177,7 +177,9 @@ export default {
         this.$emit(this.editionMode ? 'updateUser' : 'addUser', this.internalUser);
       } catch (error) {
         console.log(error);
-        this.$notify({ type: 'error', text: this.$t('notif-error-user-' + labelTranslation) });
+        let usernameNotReusable = !this.editionMode && error.response && error.response.status === 409;
+        let message = usernameNotReusable ? 'notif-error-user-username-not-reusable' : 'notif-error-user-' + labelTranslation;
+        this.$notify({ type: 'error', text: this.$t(message) });
       }
     },
   },

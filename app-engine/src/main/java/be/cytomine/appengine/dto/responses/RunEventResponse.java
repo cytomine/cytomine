@@ -2,6 +2,7 @@ package be.cytomine.appengine.dto.responses;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -18,21 +19,16 @@ public record RunEventResponse(
     RunEventLevel level,
     RunEventCode code,
     RunEventParams params,
-    @JsonInclude(JsonInclude.Include.NON_NULL) RunEventDetails details
+    @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<RunEventDetails> details
 ) {
     public static RunEventResponse from(RunEvent event, boolean includeDetails) {
-        RunEventDetails details = null;
-        if (includeDetails) {
-            details = event.getDetails() == null ? RunEventDetails.none() : event.getDetails();
-        }
-
         return new RunEventResponse(
             event.getId(),
             event.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant(),
             event.getLevel(),
             event.getCode(),
-            event.getParams() == null ? RunEventParams.none() : event.getParams(),
-            details
+            Optional.ofNullable(event.getParams()).orElseGet(RunEventParams::none),
+            Optional.ofNullable(event.getDetails()).filter(details -> includeDetails)
         );
     }
 }

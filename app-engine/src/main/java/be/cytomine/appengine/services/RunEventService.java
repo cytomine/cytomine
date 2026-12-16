@@ -44,26 +44,20 @@ public class RunEventService {
     }
 
     public void record(UUID runId, RunEventCode code, RunEventParams params, RunEventDetails details) {
-        if (runId == null || code == null) {
-            return;
-        }
-
-        RunEventParams safeParams = params == null ? RunEventParams.none() : params;
-        RunEventDetails safeDetails = details == null ? RunEventDetails.none() : details;
         LocalDateTime createdAt = LocalDateTime.now();
-        logEvent(runId, code, safeParams, safeDetails);
+        logEvent(runId, code, params, details);
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCompletion(int status) {
-                    save(runId, code, safeParams, safeDetails, createdAt);
+                    save(runId, code, params, details, createdAt);
                 }
             });
             return;
         }
 
-        save(runId, code, safeParams, safeDetails, createdAt);
+        save(runId, code, params, details, createdAt);
     }
 
     public List<RunEvent> getEvents(UUID runId) {

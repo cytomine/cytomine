@@ -1148,12 +1148,20 @@ public class TaskProvisioningService {
 
         // populate schedule object
         schedule.setLinks(links);
-        schedulerHandler.schedule(schedule);
-        log.info("Running Task: scheduling done");
 
         run.setState(TaskRunState.QUEUING);
         runRepository.saveAndFlush(run);
         log.info("Running Task: updated Run state to QUEUING");
+
+        try {
+            schedulerHandler.schedule(schedule);
+        } catch (SchedulingException e) {
+            run.setState(TaskRunState.FAILED);
+            runRepository.saveAndFlush(run);
+            log.info("Running Task: scheduling failed, updated Run state to FAILED");
+            throw e;
+        }
+        log.info("Running Task: scheduling done");
 
         StateAction action = createStateAction(run, TaskRunState.QUEUING);
         log.info("Running Task: scheduled");
@@ -1268,7 +1276,7 @@ public class TaskProvisioningService {
 
     private StateAction updateToFinished(Run run) throws ProvisioningException, FileStorageException {
         log.info("Provisioning: processing outputs...");
-        if (!run.getState().equals(TaskRunState.QUEUING)) {
+        if (notInOneOfSchedulerManagedStates(run)) {
             AppEngineError error = ErrorBuilder.build(ErrorCode.INTERNAL_INVALID_TASK_RUN_STATE);
             throw new ProvisioningException(error);
         }
@@ -1287,6 +1295,9 @@ public class TaskProvisioningService {
             );
             if (provisionFileData == null || provisionFileData.getEntryList().isEmpty()) {
                 if (!parameter.isOptional()) {
+                    run.setState(TaskRunState.FAILED);
+                    runRepository.saveAndFlush(run);
+                    log.info("Provisioning: missing output, state updated to FAILED");
                     AppEngineError error = ErrorBuilder.build(ErrorCode.INTERNAL_MISSING_OUTPUT_FILE_FOR_PARAMETER);
                     throw new ProvisioningException(error);
                 } else {

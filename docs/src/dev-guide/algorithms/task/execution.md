@@ -121,6 +121,18 @@ k3s:
 
 When deploying on multiple machines app-engine and task might run on different nodes therefore sharing the same data with data movement is not possible, in this case the init containers pull the inputs from app-engine storage via API calls and once processed push the outputs back to app-engine storage, the data transfer impacts performance due to heavy I/O and data transfer. to enable cluster mode set `SCHEDULER_RUN_MODE` to `cluster`.
 
+## Run Timeouts
+
+A task run that cannot start, for example because no node has enough free resources or a node is under disk pressure, is marked as `FAILED` after a timeout instead of waiting forever. Its pod is deleted.
+
+| Environment variable | Helm value | Default | Description |
+|---|---|---|---|
+| `SCHEDULER_RUN_QUEUE_TIMEOUT` | `app_engine.scheduler.queueTimeout` | `PT5M` | Maximum time a run can wait to be placed on a node (`QUEUING` or `QUEUED` state) |
+| `SCHEDULER_RUN_START_TIMEOUT` | `app_engine.scheduler.startTimeout` | `PT30M` | Maximum time a run placed on a node can take to start, e.g. while the task image is pulled (`PENDING` state) |
+| `SCHEDULER_RUN_TIMEOUT_CHECK_INTERVAL` | `app_engine.scheduler.timeoutCheckInterval` | `PT1M` | How often runs are checked against these timeouts |
+
+Durations use the ISO-8601 format (`PT5M`, `PT1H`) or the short format (`5m`, `1h`).
+
 ## Datasets Referencing
 
 ::: warning

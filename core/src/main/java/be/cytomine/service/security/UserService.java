@@ -783,9 +783,13 @@ public class UserService extends ModelService {
 
             String iamId = accountService.createAccount(account);
             json.put("reference", iamId);
-            CommandResponse response = executeCommand(new AddCommand(currentUser.id()), null, json);
-
-            return response;
+            try {
+                return executeCommand(new AddCommand(currentUser.id()), null, json);
+            } catch (RuntimeException e) {
+                log.error("User {} could not be saved, removing its IAM account", account.username(), e);
+                accountService.deleteAfterFailedCreation(account.username());
+                throw e;
+            }
         }
     }
 

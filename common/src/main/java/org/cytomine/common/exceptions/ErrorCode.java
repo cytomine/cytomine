@@ -7,6 +7,7 @@ public enum ErrorCode {
 
     CORE_CUSTOM_ATTRIBUTES_NOT_SET("custom attributes not set properly in IAM"),
     CORE_ACCOUNT_ALREADY_EXISTS("account already exists consider update or use different values"),
+    CORE_USERNAME_NOT_REUSABLE("username is used by an existing or deleted user and cannot be reused"),
     CORE_INVALID_ACCOUNT("some account properties not valid"),
     CORE_INVALID_REFERENCE("reference is not UUID"),
     CORE_USERNAME_UPDATE_NOT_ALLOWED("updating username is not allowed"),

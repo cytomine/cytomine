@@ -70,6 +70,7 @@ import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.models.task.TypeFactory;
 import be.cytomine.appengine.repositories.RunRepository;
 import be.cytomine.appengine.repositories.TaskRepository;
+import be.cytomine.appengine.states.RunEventCode;
 import be.cytomine.appengine.states.TaskRunState;
 
 @Slf4j
@@ -92,6 +93,8 @@ public class TaskService {
     private final TaskMapper taskMapper;
 
     private final TaskValidationService taskValidationService;
+
+    private final RunEventService runEventService;
 
     @Value("${storage.input.charset}")
     private String charset;
@@ -664,6 +667,7 @@ public class TaskService {
         Run run = new Run(taskRunID, TaskRunState.CREATED, task, LocalDateTime.now());
         run.setSecret(String.valueOf(UUID.randomUUID()));
         runRepository.saveAndFlush(run);
+        runEventService.record(taskRunID, RunEventCode.RUN_CREATED);
         // create a storage for the inputs and outputs
         createRunStorages(taskRunID);
         // build response dto
@@ -695,6 +699,7 @@ public class TaskService {
         Run run = new Run(taskRunID, TaskRunState.CREATED, task.get(), LocalDateTime.now());
         run.setSecret(String.valueOf(UUID.randomUUID()));
         runRepository.saveAndFlush(run);
+        runEventService.record(taskRunID, RunEventCode.RUN_CREATED);
         // create a storage for the inputs and outputs
         createRunStorages(taskRunID);
         // build response dto

@@ -1,13 +1,17 @@
 package be.cytomine.appengine.controller;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -19,6 +23,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import be.cytomine.appengine.controllers.TaskRunController;
+import be.cytomine.appengine.dto.inputs.task.State;
 import be.cytomine.appengine.dto.inputs.task.TaskRunParameterValue;
 import be.cytomine.appengine.dto.inputs.task.types.bool.BooleanValue;
 import be.cytomine.appengine.dto.inputs.task.types.collection.CollectionItemValue;
@@ -33,16 +38,32 @@ import be.cytomine.appengine.dto.responses.errors.ErrorBuilder;
 import be.cytomine.appengine.dto.responses.errors.ErrorCode;
 import be.cytomine.appengine.exceptions.ProvisioningException;
 import be.cytomine.appengine.handlers.SchedulerHandler;
+import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEvent;
+import be.cytomine.appengine.models.task.RunEventDetails;
+import be.cytomine.appengine.models.task.RunEventParams;
+import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.models.task.ValueType;
 import be.cytomine.appengine.repositories.RunRepository;
+import be.cytomine.appengine.services.RunEventService;
 import be.cytomine.appengine.services.RunService;
 import be.cytomine.appengine.services.TaskProvisioningService;
+import be.cytomine.appengine.states.RunEventCode;
+import be.cytomine.appengine.states.RunEventLevel;
+import be.cytomine.appengine.states.TaskRunState;
 
 import static java.util.UUID.randomUUID;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -67,6 +88,9 @@ class TaskRunControllerTest {
 
     @MockitoBean
     private TaskProvisioningService taskProvisioningService;
+
+    @MockitoBean
+    private RunEventService runEventService;
 
     @Value("${app-engine.api_prefix}")
     private String apiPrefix;
@@ -225,5 +249,145 @@ class TaskRunControllerTest {
             .andExpect(content().contentType(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.errorCode").value("APPE-internal-run-not-found-error"))
             .andExpect(jsonPath("$.message").value(error.getMessage()));
+    }
+
+    private Run runInState(TaskRunState state) {
+        Task task = new Task();
+        task.setName("identity");
+        return new Run(randomUUID(), state, task);
+    }
+
+    @Test
+    void getRunLogsShouldReturnAppOutput() throws Exception {
+        Run run = runInState(TaskRunState.FINISHED);
+        when(runRepository.findById(run.getId())).thenReturn(Optional.of(run));
+        when(schedulerHandler.getRunLogs(run, null)).thenReturn(Optional.of("hello"));
+
+        mockMvc.perform(get(baseUrl() + "/" + run.getId() + "/logs"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.available").value(true))
+            .andExpect(jsonPath("$.content").value("hello"));
+    }
+
+    @Test
+    void getRunLogsShouldBeUnavailableWhenPodCannotBeRead() throws Exception {
+        Run run = runInState(TaskRunState.FAILED);
+        when(runRepository.findById(run.getId())).thenReturn(Optional.of(run));
+        when(schedulerHandler.getRunLogs(run, null)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get(baseUrl() + "/" + run.getId() + "/logs"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.available").value(false))
+            .andExpect(jsonPath("$.content").value(""));
+    }
+
+    @Test
+    void getRunLogsShouldNotReadPodBeforeTheAppRuns() throws Exception {
+        Run run = runInState(TaskRunState.QUEUED);
+        when(runRepository.findById(run.getId())).thenReturn(Optional.of(run));
+
+        mockMvc.perform(get(baseUrl() + "/" + run.getId() + "/logs"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.available").value(false));
+        verify(schedulerHandler, never()).getRunLogs(any(), any());
+    }
+
+    @Test
+    void getRunLogsShouldLimitTailLines() throws Exception {
+        Run run = runInState(TaskRunState.RUNNING);
+        when(runRepository.findById(run.getId())).thenReturn(Optional.of(run));
+        when(schedulerHandler.getRunLogs(eq(run), eq(10000))).thenReturn(Optional.of(""));
+
+        mockMvc.perform(get(baseUrl() + "/" + run.getId() + "/logs").param("tail", "999999"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.available").value(true));
+    }
+
+    @Test
+    void getRunEventsShouldReturnEventsInOrder() throws Exception {
+        UUID runId = randomUUID();
+        RunEvent created = new RunEvent(
+            randomUUID(), runId, LocalDateTime.now().minusMinutes(1),
+            RunEventLevel.INFO, RunEventCode.RUN_CREATED, RunEventParams.none()
+        );
+        RunEvent failed = new RunEvent(
+            randomUUID(), runId, LocalDateTime.now(),
+            RunEventLevel.ERROR, RunEventCode.TASK_FAILED, RunEventParams.builder().exitCode(3).build()
+        );
+        when(runRepository.existsById(runId)).thenReturn(true);
+        when(runEventService.getEvents(runId)).thenReturn(List.of(created, failed));
+
+        mockMvc.perform(get(baseUrl() + "/" + runId + "/events"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(2)))
+            .andExpect(jsonPath("$[0].code").value("RUN_CREATED"))
+            .andExpect(jsonPath("$[1].code").value("TASK_FAILED"))
+            .andExpect(jsonPath("$[1].level").value("ERROR"))
+            .andExpect(jsonPath("$[1].params.exitCode").value(3));
+    }
+
+    @Test
+    void getRunEventsShouldOnlyIncludeDetailsWhenAsked() throws Exception {
+        UUID runId = randomUUID();
+        RunEvent failed = new RunEvent(
+            randomUUID(), runId, LocalDateTime.now(),
+            RunEventLevel.ERROR, RunEventCode.IMAGE_PULL_FAILED, RunEventParams.none(),
+            RunEventDetails.builder().reason("ImagePullBackOff").build()
+        );
+        when(runRepository.existsById(runId)).thenReturn(true);
+        when(runEventService.getEvents(runId)).thenReturn(List.of(failed));
+
+        mockMvc.perform(get(baseUrl() + "/" + runId + "/events"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].details").doesNotExist());
+
+        mockMvc.perform(get(baseUrl() + "/" + runId + "/events").param("includeDetails", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].details.reason").value("ImagePullBackOff"));
+    }
+
+    @Test
+    void getRunEventsShouldReturnNotFoundForUnknownRun() throws Exception {
+        UUID runId = randomUUID();
+        when(runRepository.existsById(runId)).thenReturn(false);
+
+        mockMvc.perform(get(baseUrl() + "/" + runId + "/events"))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void serverErrorsShouldNotExposeInternalDetails() throws Exception {
+        String runId = randomUUID().toString();
+        when(taskProvisioningService.retrieveRunOutputs(runId))
+            .thenThrow(new IllegalStateException("pod task-123 in namespace app-engine-tasks unreachable"));
+
+        mockMvc.perform(get(baseUrl() + "/" + runId + "/outputs"))
+            .andExpect(status().isInternalServerError())
+            .andExpect(content().string(not(containsString("app-engine-tasks"))))
+            .andExpect(content().string(not(containsString("task-123"))));
+    }
+
+    static Stream<Arguments> stateActionBodies() {
+        return Stream.of(
+            Arguments.of("{\"desired\": \"FAILED\", \"reason\": \"LAUNCH_FAILED\"}", Optional.of("LAUNCH_FAILED")),
+            Arguments.of("{\"desired\": \"FAILED\", \"reason\": null}", Optional.empty()),
+            Arguments.of("{\"desired\": \"FAILED\"}", Optional.empty())
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("stateActionBodies")
+    void updateStateShouldReadOptionalReason(String body, Optional<String> expectedReason) throws Exception {
+        String runId = randomUUID().toString();
+
+        mockMvc.perform(post(baseUrl() + "/" + runId + "/state-actions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<State> captor = ArgumentCaptor.forClass(State.class);
+        verify(taskProvisioningService).updateRunState(eq(runId), captor.capture());
+        assertThat(captor.getValue().desired()).isEqualTo(TaskRunState.FAILED);
+        assertThat(captor.getValue().reason()).isEqualTo(expectedReason);
     }
 }

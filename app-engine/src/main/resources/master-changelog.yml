@@ -20,3 +20,12 @@ databaseChangeLog:
   - include:
       file: migrations/remove-task-inputs-outputs.sql
       relativeToChangelogFile: false
+  - include:
+      file: migrations/add-run-events.sql
+      relativeToChangelogFile: false
+  - include:
+      file: migrations/add-run-event-details.sql
+      relativeToChangelogFile: false
+  - include:
+      file: migrations/drop-run-event-enum-checks.sql
+      relativeToChangelogFile: false

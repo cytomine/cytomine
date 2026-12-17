@@ -281,6 +281,8 @@ app_engine:
     queueTimeout: PT5M
     # Time a task run placed on a node may take to start (ISO-8601 duration) before it is marked as FAILED
     startTimeout: PT30M
+    # Time a created task run may wait to be started (ISO-8601 duration) before it is marked as FAILED
+    launchTimeout: PT1H
     # How often task runs waiting to start are checked against startTimeout (ISO-8601 duration)
     timeoutCheckInterval: PT1M
   registry:

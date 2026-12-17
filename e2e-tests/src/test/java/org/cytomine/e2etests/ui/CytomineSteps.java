@@ -489,6 +489,17 @@ public class CytomineSteps {
         webDriverUtils.byIsDisplayed(longWait, By.cssSelector(".is-success .fa-check-circle"));
     }
 
+    public void verifyTaskRunActivity(Wait<WebDriver> wait, String projectUrl) {
+        webDriverUtils.goTo(wait, projectUrl.replace("configuration", "apps"));
+        webDriverUtils.byClick(wait, By.cssSelector("table tbody tr:first-child button.is-info"));
+        webDriverUtils.byIsDisplayed(
+            wait,
+            By.xpath("//ul[contains(@class,'activity-list')]"
+                + "//span[contains(@class,'activity-message') and normalize-space(text())='Run finished']")
+        );
+        webDriverUtils.byIsDisplayed(wait, By.xpath("//h2[normalize-space(text())='App output']"));
+    }
+
     public void deleteTaskRun(Wait<WebDriver> wait, String projectUrl, String taskName) {
         webDriverUtils.goTo(wait, projectUrl.replace("configuration", "apps"));
         webDriverUtils.byClick(wait, By.cssSelector("table tbody tr:first-child button.is-danger"));

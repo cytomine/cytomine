@@ -42,6 +42,8 @@ import be.cytomine.appengine.models.task.Checksum;
 import be.cytomine.appengine.models.task.Parameter;
 import be.cytomine.appengine.models.task.ParameterType;
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEventDetails;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.models.task.TypePersistence;
 import be.cytomine.appengine.models.task.ValueType;
@@ -51,8 +53,10 @@ import be.cytomine.appengine.repositories.RunRepository;
 import be.cytomine.appengine.repositories.TypePersistenceRepository;
 import be.cytomine.appengine.repositories.file.FilePersistenceRepository;
 import be.cytomine.appengine.repositories.integer.IntegerPersistenceRepository;
+import be.cytomine.appengine.services.RunEventService;
 import be.cytomine.appengine.services.TaskProvisioningService;
 import be.cytomine.appengine.services.TaskService;
+import be.cytomine.appengine.states.RunEventCode;
 import be.cytomine.appengine.states.TaskRunState;
 import be.cytomine.appengine.utils.AppEngineApplicationContext;
 import be.cytomine.appengine.utils.TaskUtils;
@@ -89,6 +93,9 @@ public class TaskProvisioningServiceTest {
 
     @Mock
     private TaskService taskService;
+
+    @Mock
+    private RunEventService runEventService;
 
     @InjectMocks
     private TaskProvisioningService taskProvisioningService;
@@ -687,6 +694,97 @@ public class TaskProvisioningServiceTest {
         );
         assertEquals(TaskRunState.FAILED, localRun.getState());
         verify(runRepository, times(2)).saveAndFlush(localRun);
+        verify(runEventService).record(localRun.getId(), RunEventCode.RUN_SUBMITTED);
+        verify(runEventService).record(
+            localRun.getId(),
+            RunEventCode.SCHEDULING_FAILED,
+            RunEventParams.none(),
+            RunEventDetails.builder().error("unavailable").build()
+        );
+    }
+
+    @DisplayName("Fail the run and record the missing output when an output file cannot be read")
+    @Test
+    public void updateRunStateShouldFailWhenOutputFileIsMissing() throws Exception {
+        Run localRun = TaskUtils.createTestRun(false);
+        localRun.setState(TaskRunState.RUNNING);
+        when(runRepository.findById(localRun.getId())).thenReturn(Optional.of(localRun));
+        when(storageHandler.readStorageData(any(StorageData.class)))
+            .thenThrow(new FileStorageException("Failed to read file out"));
+
+        assertThrows(
+            ProvisioningException.class,
+            () -> taskProvisioningService.updateRunState(
+                localRun.getId().toString(),
+                new State(TaskRunState.FINISHED)
+            )
+        );
+
+        assertEquals(TaskRunState.FAILED, localRun.getState());
+        verify(runEventService).record(
+            localRun.getId(),
+            RunEventCode.OUTPUT_MISSING,
+            RunEventParams.builder().name("out").build()
+        );
+    }
+
+    @DisplayName("Cancel a provisioned run and record the reason")
+    @Test
+    public void updateRunStateShouldCancelProvisionedRun() throws Exception {
+        Run localRun = TaskUtils.createTestRun(false);
+        localRun.setTask(TaskUtils.createTestTask(false));
+        localRun.setState(TaskRunState.PROVISIONED);
+        when(runRepository.findById(localRun.getId())).thenReturn(Optional.of(localRun));
+
+        StateAction result = taskProvisioningService.updateRunState(
+            localRun.getId().toString(),
+            new State(TaskRunState.FAILED, Optional.of("INPUT_PREPARATION_FAILED"))
+        );
+
+        assertEquals(TaskRunState.FAILED, result.resource().state());
+        assertEquals(TaskRunState.FAILED, localRun.getState());
+        verify(runEventService).record(
+            localRun.getId(),
+            RunEventCode.CANCELLED,
+            RunEventParams.builder().reason("INPUT_PREPARATION_FAILED").build()
+        );
+    }
+
+    @DisplayName("Replace a cancel reason that is not a known code")
+    @Test
+    public void updateRunStateShouldSanitizeCancelReason() throws Exception {
+        Run localRun = TaskUtils.createTestRun(false);
+        localRun.setTask(TaskUtils.createTestTask(false));
+        localRun.setState(TaskRunState.CREATED);
+        when(runRepository.findById(localRun.getId())).thenReturn(Optional.of(localRun));
+
+        taskProvisioningService.updateRunState(
+            localRun.getId().toString(),
+            new State(TaskRunState.FAILED, Optional.of("<script>alert(1)</script>"))
+        );
+
+        verify(runEventService).record(
+            localRun.getId(),
+            RunEventCode.CANCELLED,
+            RunEventParams.builder().reason("UNKNOWN").build()
+        );
+    }
+
+    @DisplayName("Refuse to cancel a run that was already submitted")
+    @Test
+    public void updateRunStateShouldNotCancelSubmittedRun() {
+        Run localRun = TaskUtils.createTestRun(false);
+        localRun.setState(TaskRunState.QUEUED);
+        when(runRepository.findById(localRun.getId())).thenReturn(Optional.of(localRun));
+
+        assertThrows(
+            ProvisioningException.class,
+            () -> taskProvisioningService.updateRunState(
+                localRun.getId().toString(),
+                new State(TaskRunState.FAILED, Optional.of("INPUT_PREPARATION_FAILED"))
+            )
+        );
+        assertEquals(TaskRunState.QUEUED, localRun.getState());
     }
 
     @DisplayName("Failed to update the run state and throw 'ProvisioningException'")

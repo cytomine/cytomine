@@ -70,10 +70,58 @@ app-dashboard,App Dashboard,Tableau de bord de l'application,Panel de la aplicac
 app-engine.ae-history,Tasks History,Historique des tâches,Historial de tareas,Eerdere taken
 app-engine.ae-run-task,Run Task,Exécuter la tâche,Ejecutar la tarea,Voer taak uit
 app-engine.applications,Applications,Applications,Aplicaciones,Toepassingen
+app-engine.event-reasons.ANNOTATION_NOT_FOUND,the annotation no longer exists,l'annotation n'existe plus,la anotación ya no existe,de annotatie bestaat niet meer
+app-engine.event-reasons.APP_ENGINE_UNAVAILABLE,the app service could not be reached,le service des applications est injoignable,no se pudo contactar con el servicio de aplicaciones,de app-service is niet bereikbaar
+app-engine.event-reasons.IMAGE_CROP_FAILED,the image region could not be extracted,la région de l'image n'a pas pu être extraite,no se pudo extraer la región de la imagen,het beeldgebied kon niet worden uitgesneden
+app-engine.event-reasons.IMAGE_DOWNLOAD_FAILED,the image could not be retrieved,l'image n'a pas pu être récupérée,no se pudo obtener la imagen,de afbeelding kon niet worden opgehaald
+app-engine.event-reasons.INVALID_GEOMETRY,the annotation geometry is invalid,la géométrie de l'annotation est invalide,la geometría de la anotación no es válida,de geometrie van de annotatie is ongeldig
+app-engine.event-reasons.INVALID_INPUT,the value is not valid,la valeur n'est pas valide,el valor no es válido,de waarde is ongeldig
+app-engine.event-reasons.UNKNOWN,unexpected error,erreur inattendue,error inesperado,onverwachte fout
+app-engine.events.APP_ENGINE_UNAVAILABLE,The app service could not be reached,Le service des applications est injoignable,No se pudo contactar con el servicio de aplicaciones,De app-service is niet bereikbaar
+app-engine.events.CANCELLED,Run cancelled,Exécution annulée,Ejecución cancelada,Uitvoering geannuleerd
+app-engine.events.CONTAINER_START_FAILED,The app could not be started,L'application n'a pas pu démarrer,No se pudo iniciar la aplicación,De app kon niet worden gestart
+app-engine.events.FINISHED,Run finished,Exécution terminée,Ejecución finalizada,Uitvoering voltooid
+app-engine.events.IMAGE_PULL_FAILED,The app could not be loaded,L'application n'a pas pu être chargée,No se pudo cargar la aplicación,De app kon niet worden geladen
+app-engine.events.INPUT_INVALID,Input '{name}' was rejected,L'entrée '{name}' a été refusée,La entrada '{name}' fue rechazada,Invoer '{name}' is geweigerd
+app-engine.events.INPUT_PREPARATION_FAILED,Input '{name}' could not be prepared,L'entrée '{name}' n'a pas pu être préparée,No se pudo preparar la entrada '{name}',Invoer '{name}' kon niet worden voorbereid
+app-engine.events.INPUT_PROVISIONED,Input '{name}' received,Entrée '{name}' reçue,Entrada '{name}' recibida,Invoer '{name}' ontvangen
+app-engine.events.INPUT_TRANSFER_FAILED,The inputs could not be transferred to the app,Les entrées n'ont pas pu être transmises à l'application,No se pudieron transferir las entradas a la aplicación,De invoer kon niet naar de app worden overgebracht
+app-engine.events.LAUNCH_TIMEOUT,The run was never started ({timeout}),L'exécution n'a jamais été lancée ({timeout}),La ejecución nunca se inició ({timeout}),De uitvoering is nooit gestart ({timeout})
+app-engine.events.OUTPUTS_NOT_RECEIVED,The app ended but its results were not received,L'application s'est terminée mais ses résultats n'ont pas été reçus,La aplicación terminó pero no se recibieron sus resultados,De app is gestopt maar de resultaten zijn niet ontvangen
+app-engine.events.OUTPUTS_RECEIVED,Results received,Résultats reçus,Resultados recibidos,Resultaten ontvangen
+app-engine.events.OUTPUTS_REJECTED,The results do not match what the app declares,Les résultats ne correspondent pas à ce que l'application déclare,Los resultados no coinciden con lo que declara la aplicación,De resultaten komen niet overeen met wat de app aangeeft
+app-engine.events.OUTPUT_INVALID,Output '{name}' is not valid,La sortie '{name}' n'est pas valide,La salida '{name}' no es válida,Uitvoer '{name}' is ongeldig
+app-engine.events.OUTPUT_MISSING,The app did not produce the output '{name}',L'application n'a pas produit la sortie '{name}',La aplicación no produjo la salida '{name}',De app heeft uitvoer '{name}' niet geproduceerd
+app-engine.events.OUTPUT_UNKNOWN,The app produced an unexpected output '{name}',L'application a produit une sortie inattendue '{name}',La aplicación produjo una salida inesperada '{name}',De app heeft onverwachte uitvoer '{name}' geproduceerd
+app-engine.events.OUT_OF_MEMORY,The app ran out of memory (limit {ram}),L'application a manqué de mémoire (limite {ram}),La aplicación se quedó sin memoria (límite {ram}),De app had onvoldoende geheugen (limiet {ram})
+app-engine.events.QUEUED,Waiting for a machine to run the app,En attente d'une machine pour exécuter l'application,Esperando una máquina para ejecutar la aplicación,Wachten op een machine om de app uit te voeren
+app-engine.events.QUEUE_TIMEOUT,No machine became available in time ({timeout}),Aucune machine n'est devenue disponible à temps ({timeout}),Ninguna máquina estuvo disponible a tiempo ({timeout}),Er kwam niet op tijd een machine beschikbaar ({timeout})
+app-engine.events.RESULTS_IMPORTED,Results of '{name}' added to the project,Résultats de '{name}' ajoutés au projet,Resultados de '{name}' añadidos al proyecto,Resultaten van '{name}' toegevoegd aan het project
+app-engine.events.RESULTS_IMPORT_FAILED,Results of '{name}' could not be added to the project,Les résultats de '{name}' n'ont pas pu être ajoutés au projet,No se pudieron añadir los resultados de '{name}' al proyecto,De resultaten van '{name}' konden niet aan het project worden toegevoegd
+app-engine.events.RUN_CREATED,Run created,Exécution créée,Ejecución creada,Uitvoering aangemaakt
+app-engine.events.RUN_PROVISIONED,All inputs received,Toutes les entrées ont été reçues,Todas las entradas recibidas,Alle invoer ontvangen
+app-engine.events.RUN_STOPPED,The run stopped unexpectedly,L'exécution s'est arrêtée de manière inattendue,La ejecución se detuvo inesperadamente,De uitvoering is onverwacht gestopt
+app-engine.events.RUN_SUBMITTED,Run submitted,Exécution soumise,Ejecución enviada,Uitvoering ingediend
+app-engine.events.SCHEDULED,"A machine was found, preparing the app","Une machine a été trouvée, préparation de l'application","Se encontró una máquina, preparando la aplicación","Er is een machine gevonden, de app wordt voorbereid"
+app-engine.events.SCHEDULING_FAILED,The run could not be submitted,L'exécution n'a pas pu être soumise,No se pudo enviar la ejecución,De uitvoering kon niet worden ingediend
+app-engine.events.STARTED,App started,Application démarrée,Aplicación iniciada,App gestart
+app-engine.events.START_TIMEOUT,The app did not start in time ({timeout}),L'application n'a pas démarré à temps ({timeout}),La aplicación no se inició a tiempo ({timeout}),De app is niet op tijd gestart ({timeout})
+app-engine.events.TASK_EXITED,App finished (exit code {exitCode}),Application terminée (code de sortie {exitCode}),Aplicación finalizada (código de salida {exitCode}),App voltooid (afsluitcode {exitCode})
+app-engine.events.TASK_FAILED,App failed (exit code {exitCode}),Échec de l'application (code de sortie {exitCode}),La aplicación falló (código de salida {exitCode}),App mislukt (afsluitcode {exitCode})
+app-engine.events.UNKNOWN,Unknown event,Événement inconnu,Evento desconocido,Onbekende gebeurtenis
+app-engine.events.WAITING_FOR_RESOURCES,"No machine currently has the requested resources ({cpus} CPU, {ram} memory, {gpus} GPU)","Aucune machine ne dispose actuellement des ressources demandées ({cpus} CPU, {ram} de mémoire, {gpus} GPU)","Ninguna máquina dispone ahora de los recursos solicitados ({cpus} CPU, {ram} de memoria, {gpus} GPU)","Geen enkele machine heeft nu de gevraagde middelen ({cpus} CPU, {ram} geheugen, {gpus} GPU)"
 app-engine.execute-a-task,Run a task,Lancer une tâche,Ejecutor de tareas,Applicatie-uitvoerder
 app-engine.form.select-task,Select a task,Sélectionnez une tâche,Seleccione una tarea,Selecteer een taak
 app-engine.inputs.title,Inputs,Entrées,Entradas,Ingangen
+app-engine.logs.activity,Activity,Activité,Actividad,Activiteit
+app-engine.logs.app-output,App output,Sortie de l'application,Salida de la aplicación,Uitvoer van de app
+app-engine.logs.did-not-start,The app did not start,L'application n'a pas démarré,La aplicación no se inició,De app is niet gestart
+app-engine.logs.no-history,History not available for this run,Historique non disponible pour cette exécution,Historial no disponible para esta ejecución,Geschiedenis niet beschikbaar voor deze uitvoering
+app-engine.logs.no-output,This app produced no output,Cette application n'a rien affiché,Esta aplicación no produjo ninguna salida,Deze app heeft geen uitvoer geproduceerd
+app-engine.logs.not-started,The app has not started yet,L'application n'a pas encore démarré,La aplicación aún no se ha iniciado,De app is nog niet gestart
+app-engine.logs.unavailable,Logs are not available right now,Les journaux ne sont pas disponibles pour le moment,Los registros no están disponibles en este momento,Logboeken zijn momenteel niet beschikbaar
 app-engine.name,App Engine,App Engine,App Engine,App Engine
+app-engine.outputs.import-failed,"Results could not be imported, see Activity in the Logs tab","Les résultats n'ont pas pu être importés, voir Activité dans l'onglet Logs","No se pudieron importar los resultados, consulte Actividad en la pestaña Logs","De resultaten konden niet worden geïmporteerd, zie Activiteit in het tabblad Logs"
 app-engine.outputs.title,Outputs,Sorties,Salidas,Uitgangen
 app-engine.parameter.name,Name,Nom,Nombre,Naam
 app-engine.parameter.type,Type,Type,Tipo,Type

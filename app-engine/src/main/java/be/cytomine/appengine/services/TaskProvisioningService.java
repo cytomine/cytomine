@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
@@ -84,6 +85,8 @@ import be.cytomine.appengine.models.task.Checksum;
 import be.cytomine.appengine.models.task.Parameter;
 import be.cytomine.appengine.models.task.ParameterType;
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEventDetails;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.models.task.Type;
 import be.cytomine.appengine.models.task.TypePersistence;
@@ -96,6 +99,7 @@ import be.cytomine.appengine.repositories.ChecksumRepository;
 import be.cytomine.appengine.repositories.RunRepository;
 import be.cytomine.appengine.repositories.TypePersistenceRepository;
 import be.cytomine.appengine.repositories.collection.CollectionPersistenceRepository;
+import be.cytomine.appengine.states.RunEventCode;
 import be.cytomine.appengine.states.TaskRunState;
 import be.cytomine.appengine.utils.FileHelper;
 
@@ -119,6 +123,10 @@ public class TaskProvisioningService {
 
     private final ChecksumRepository checksumRepository;
 
+    private final RunEventService runEventService;
+
+    private static final Pattern CANCEL_REASON_PATTERN = Pattern.compile("^[A-Z][A-Z_]{0,63}$");
+
     @Value("${storage.base-path}")
     private String basePath;
 
@@ -139,6 +147,7 @@ public class TaskProvisioningService {
                 genericParameterProvision = mapper.treeToValue((JsonNode) value, GenericParameterProvision.class);
             } catch (JacksonException e) {
                 log.info("ProvisionParameter: provision is not valid");
+                recordInputInvalid(run, name, ErrorCode.INTERNAL_JSON_PROCESSING_ERROR);
                 AppEngineError error = ErrorBuilder.build(
                     ErrorCode.INTERNAL_JSON_PROCESSING_ERROR,
                     new ParameterError(name)
@@ -155,6 +164,7 @@ public class TaskProvisioningService {
         try {
             validateProvisionValuesAgainstTaskType(genericParameterProvision, run);
         } catch (TypeValidationException e) {
+            recordInputInvalid(run, name, e.getErrorCode());
             AppEngineError error = ErrorBuilder.build(e.getErrorCode(), new ParameterError(name));
             throw new ProvisioningException(error);
         }
@@ -176,6 +186,8 @@ public class TaskProvisioningService {
         log.info("ProvisionParameter: saving provision in database...");
         saveInDatabase(name, provision, run);
         log.info("ProvisionParameter: saved");
+        RunEventParams params = RunEventParams.builder().name(name).build();
+        runEventService.record(run.getId(), RunEventCode.INPUT_PROVISIONED, params);
 
         changeStateToProvisioned(run);
 
@@ -200,6 +212,7 @@ public class TaskProvisioningService {
             && persistenceList.stream().allMatch(TypePersistence::isProvisioned)) {
             run.setState(TaskRunState.PROVISIONED);
             runRepository.saveAndFlush(run);
+            runEventService.record(run.getId(), RunEventCode.RUN_PROVISIONED);
             log.info("ProvisionParameter: RUN PROVISIONED");
         } else {
             log.info("ProvisionParameter: RUN NOT PROVISIONED");
@@ -232,12 +245,18 @@ public class TaskProvisioningService {
                 validateProvisionValuesAgainstTaskType(genericParameterProvision, run);
             } catch (TypeValidationException e) {
                 log.info("ProvisionMultipleParameter: provision is invalid value validation failed");
+                recordInputInvalid(run, genericParameterProvision.getParameterName(), e.getErrorCode());
                 ParameterError parameterError = new ParameterError(genericParameterProvision.getParameterName());
                 AppEngineError error = ErrorBuilder.build(e.getErrorCode(), parameterError);
                 multipleErrors.add(error);
                 continue;
             } catch (JacksonException e) {
                 log.info("ProvisionMultipleParameter: provision is not invalid json processing failed");
+                recordInputInvalid(
+                    run,
+                    genericParameterProvision.getParameterName(),
+                    ErrorCode.INTERNAL_JSON_PROCESSING_ERROR
+                );
                 ParameterError parameterError = new ParameterError(genericParameterProvision.getParameterName());
                 AppEngineError error = ErrorBuilder.build(
                     ErrorCode.INTERNAL_JSON_PROCESSING_ERROR,
@@ -267,6 +286,11 @@ public class TaskProvisioningService {
             log.info("ProvisionMultipleParameter: saving provision in database...");
             saveInDatabase(parameterName, provision, run);
             log.info("ProvisionMultipleParameter: saved");
+            runEventService.record(
+                run.getId(),
+                RunEventCode.INPUT_PROVISIONED,
+                RunEventParams.builder().name(parameterName).build()
+            );
             JsonNode responseItem = getInputParameterType(parameterName, run)
                 .createInputProvisioningEndpointResponse(provision, run);
             response.add(responseItem);
@@ -280,6 +304,10 @@ public class TaskProvisioningService {
 
         log.info("ProvisionMultipleParameter: return collection");
         return response;
+    }
+
+    private void recordInputInvalid(Run run, String name, ErrorCode reason) {
+        runEventService.record(run.getId(), RunEventCode.INPUT_INVALID, nameAndReason(name, reason));
     }
 
     @NotNull
@@ -323,7 +351,7 @@ public class TaskProvisioningService {
             AppEngineError error = ErrorBuilder.buildParamRelatedError(
                 ErrorCode.STORAGE_STORING_INPUT_FAILED,
                 provision.get("parameterName").asText(),
-                e.getMessage()
+                "the input could not be stored"
             );
             throw new ProvisioningException(error);
         }
@@ -578,6 +606,8 @@ public class TaskProvisioningService {
             );
             run.setState(TaskRunState.FINISHED);
             runRepository.saveAndFlush(run);
+            runEventService.record(run.getId(), RunEventCode.OUTPUTS_RECEIVED);
+            runEventService.record(run.getId(), RunEventCode.FINISHED);
             log.info("Posting Outputs Archive: updated Run state to FINISHED");
             return outputList;
         } catch (IOException e) {
@@ -667,6 +697,11 @@ public class TaskProvisioningService {
                     log.info("Posting Outputs Archive: output invalid (unknown output)");
                     run.setState(TaskRunState.FAILED);
                     runRepository.saveAndFlush(run);
+                    runEventService.record(
+                        run.getId(),
+                        RunEventCode.OUTPUT_UNKNOWN,
+                        RunEventParams.builder().name(ze.getName()).build()
+                    );
                     log.info("Posting Outputs Archive: updated Run state to FAILED");
                     throw new ProvisioningException(error);
                 }
@@ -685,6 +720,13 @@ public class TaskProvisioningService {
                 log.info("Posting Outputs Archive: output invalid (missing outputs)");
                 run.setState(TaskRunState.FAILED);
                 runRepository.saveAndFlush(run);
+                runEventService.record(
+                    run.getId(),
+                    RunEventCode.OUTPUT_MISSING,
+                    RunEventParams.builder()
+                        .name(String.join(", ", remainingOutputs.stream().map(Parameter::getName).toList()))
+                        .build()
+                );
                 log.info("Posting Outputs Archive: updated Run state to FAILED");
                 throw new ProvisioningException(error);
             }
@@ -749,6 +791,7 @@ public class TaskProvisioningService {
                     multipleErrors.add(error);
                     run.setState(TaskRunState.FAILED);
                     runRepository.saveAndFlush(run);
+                    recordOutputInvalid(run, outputName, e.getErrorCode());
                     log.info("Posting Outputs Archive: updated Run state to FAILED because of invalid output");
                     try (Stream<Path> paths = Files.walk(
                         Paths.get(basePath, "/", "task-run-outputs-" + run.getId()))) {
@@ -781,7 +824,13 @@ public class TaskProvisioningService {
                 );
             }
 
-            multipleErrors.addAll(checkAfterExecutionMatches(run));
+            List<AppEngineError> matchErrors = checkAfterExecutionMatches(run);
+            if (!matchErrors.isEmpty()) {
+                multipleErrors.addAll(matchErrors);
+                run.setState(TaskRunState.FAILED);
+                runRepository.saveAndFlush(run);
+                runEventService.record(run.getId(), RunEventCode.OUTPUTS_REJECTED);
+            }
 
             // throw multiple errors if exist
             if (!multipleErrors.isEmpty()) {
@@ -819,6 +868,17 @@ public class TaskProvisioningService {
         log.info("Posting Outputs Archive: validating files and directories contents and structure...");
         currentOutput.getType().validateFiles(run, currentOutput, currentOutputStorageData);
         log.info("Posting Outputs Archive: validated finished...");
+    }
+
+    private void recordOutputInvalid(Run run, String name, ErrorCode reason) {
+        runEventService.record(run.getId(), RunEventCode.OUTPUT_INVALID, nameAndReason(name, reason));
+    }
+
+    private static RunEventParams nameAndReason(String name, ErrorCode reason) {
+        return RunEventParams.builder()
+            .name(name)
+            .reason(Optional.ofNullable(reason).map(ErrorCode::name).orElse(null))
+            .build();
     }
 
     private void saveOutput(Run run, Parameter currentOutput, StorageData outputValue)
@@ -1065,8 +1125,26 @@ public class TaskProvisioningService {
             case PROVISIONED -> updateToProvisioned(run);
             case RUNNING -> run(run);
             case FINISHED -> updateToFinished(run);
+            case FAILED -> cancel(run, state.reason());
             default -> throw new ProvisioningException(ErrorBuilder.build(ErrorCode.UNKNOWN_STATE));
         };
+    }
+
+    private StateAction cancel(Run run, Optional<String> reason) throws ProvisioningException {
+        log.info("Cancelling Run: validating state...");
+        if (run.getState() != TaskRunState.CREATED && run.getState() != TaskRunState.PROVISIONED) {
+            AppEngineError error = ErrorBuilder.build(ErrorCode.INTERNAL_INVALID_TASK_RUN_STATE);
+            throw new ProvisioningException(error);
+        }
+
+        run.setState(TaskRunState.FAILED);
+        runRepository.saveAndFlush(run);
+        String safeReason = reason.filter(value -> CANCEL_REASON_PATTERN.matcher(value).matches()).orElse("UNKNOWN");
+        RunEventParams params = RunEventParams.builder().reason(safeReason).build();
+        runEventService.record(run.getId(), RunEventCode.CANCELLED, params);
+        log.info("Cancelling Run: updated Run state to FAILED");
+
+        return createStateAction(run, TaskRunState.FAILED);
     }
 
     private StateAction createStateAction(Run run, TaskRunState state) {
@@ -1151,6 +1229,7 @@ public class TaskProvisioningService {
 
         run.setState(TaskRunState.QUEUING);
         runRepository.saveAndFlush(run);
+        runEventService.record(run.getId(), RunEventCode.RUN_SUBMITTED);
         log.info("Running Task: updated Run state to QUEUING");
 
         try {
@@ -1158,6 +1237,12 @@ public class TaskProvisioningService {
         } catch (SchedulingException e) {
             run.setState(TaskRunState.FAILED);
             runRepository.saveAndFlush(run);
+            runEventService.record(
+                run.getId(),
+                RunEventCode.SCHEDULING_FAILED,
+                RunEventParams.none(),
+                RunEventDetails.builder().error(e.getMessage()).build()
+            );
             log.info("Running Task: scheduling failed, updated Run state to FAILED");
             throw e;
         }
@@ -1290,13 +1375,24 @@ public class TaskProvisioningService {
         log.info("Provisioning: reading outputs...");
         List<AppEngineError> multipleErrors = new ArrayList<>();
         for (Parameter parameter : outputs) {
-            StorageData provisionFileData = fileStorageHandler.readStorageData(
-                new StorageData(parameter.getName(), "task-run-outputs-" + run.getId())
-            );
+            StorageData provisionFileData;
+            try {
+                provisionFileData = fileStorageHandler.readStorageData(
+                    new StorageData(parameter.getName(), "task-run-outputs-" + run.getId())
+                );
+            } catch (FileStorageException e) {
+                log.info("Provisioning: output '{}' could not be read: {}", parameter.getName(), e.getMessage());
+                provisionFileData = null;
+            }
             if (provisionFileData == null || provisionFileData.getEntryList().isEmpty()) {
                 if (!parameter.isOptional()) {
                     run.setState(TaskRunState.FAILED);
                     runRepository.saveAndFlush(run);
+                    runEventService.record(
+                        run.getId(),
+                        RunEventCode.OUTPUT_MISSING,
+                        RunEventParams.builder().name(parameter.getName()).build()
+                    );
                     log.info("Provisioning: missing output, state updated to FAILED");
                     AppEngineError error = ErrorBuilder.build(ErrorCode.INTERNAL_MISSING_OUTPUT_FILE_FOR_PARAMETER);
                     throw new ProvisioningException(error);
@@ -1310,6 +1406,7 @@ public class TaskProvisioningService {
                 validateFiles(run, parameter, provisionFileData);
             } catch (TypeValidationException e) {
                 log.info("Provisioning: output provision is invalid value validation failed");
+                recordOutputInvalid(run, parameter.getName(), e.getErrorCode());
                 ParameterError parameterError = new ParameterError(parameter.getName());
                 AppEngineError error = ErrorBuilder.build(e.getErrorCode(), parameterError);
                 multipleErrors.add(error);
@@ -1332,7 +1429,11 @@ public class TaskProvisioningService {
             }
         }
 
-        multipleErrors.addAll(checkAfterExecutionMatches(run));
+        List<AppEngineError> matchErrors = checkAfterExecutionMatches(run);
+        if (!matchErrors.isEmpty()) {
+            multipleErrors.addAll(matchErrors);
+            runEventService.record(run.getId(), RunEventCode.OUTPUTS_REJECTED);
+        }
 
         if (!multipleErrors.isEmpty()) {
             log.info("Provisioning: state updated to FAILED");
@@ -1345,6 +1446,8 @@ public class TaskProvisioningService {
         log.info("Provisioning: state updated to FINISHED");
         run.setState(TaskRunState.FINISHED);
         runRepository.saveAndFlush(run);
+        runEventService.record(run.getId(), RunEventCode.OUTPUTS_RECEIVED);
+        runEventService.record(run.getId(), RunEventCode.FINISHED);
         return createStateAction(run, TaskRunState.FINISHED);
     }
 

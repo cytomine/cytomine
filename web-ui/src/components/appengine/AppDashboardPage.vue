@@ -64,21 +64,24 @@
                   </div>
                   <div class="column">
                     <h2>{{ $t('app-engine.outputs.title') }}</h2>
-                    <b-loading :is-full-page="false" :active="run.outputs === null" />
-                    <task-run-parameters-table
-                      v-if="run.outputs !== null"
-                      :parameters="run.outputs"
-                      :project-id="run.project"
-                      type="output"
-                    />
+                    <p v-if="run._outputsError" class="has-text-danger">
+                      {{ $t('app-engine.outputs.import-failed') }}
+                    </p>
+                    <template v-else>
+                      <b-loading :is-full-page="false" :active="run.outputs === null" />
+                      <task-run-parameters-table
+                        v-if="run.outputs !== null"
+                        :parameters="run.outputs"
+                        :project-id="run.project"
+                        type="output"
+                      />
+                    </template>
                   </div>
                 </div>
               </b-tab-item>
 
               <b-tab-item :label="$t('logs')">
-                <b-loading :is-full-page="false" :active="run.logs === null" />
-                <pre v-if="run.logs !== null" class="logs">{{ run.logs }}</pre>
-                <p v-else>{{ $t('no-log-to-display') }}</p>
+                <task-run-activity :run="run" />
               </b-tab-item>
             </b-tabs>
           </template>
@@ -91,6 +94,7 @@
 <script>
 import Task from '@/utils/appengine/task';
 import TaskRun from '@/utils/appengine/task-run';
+import TaskRunActivity from '@/components/appengine/task-run/TaskRunActivity.vue';
 import TaskRunParametersTable from '@/components/appengine/task-run/TaskRunParametersTable.vue';
 import { get } from '@/utils/store-helpers';
 import { formatDate } from '@/utils/date';
@@ -98,6 +102,7 @@ import { formatDate } from '@/utils/date';
 export default {
   name: 'AppDashboardPage',
   components: {
+    TaskRunActivity,
     TaskRunParametersTable,
   },
   data() {
@@ -126,17 +131,28 @@ export default {
     async onDetailsOpen(taskRun) {
       this.$set(taskRun, '_activeTab', taskRun._activeTab ?? 0);
 
-      if (!taskRun.inputs) {
-        await taskRun.fetchInputs();
-      }
+      const loadInputs = async () => {
+        if (!taskRun.inputs) {
+          try {
+            await taskRun.fetchInputs();
+          } catch {
+            this.$set(taskRun, 'inputs', []);
+          }
+        }
+      };
 
-      if (!taskRun.outputs) {
-        await taskRun.fetchOutputs();
-      }
+      const loadOutputs = async () => {
+        if (!taskRun.outputs) {
+          try {
+            this.$set(taskRun, '_outputsError', false);
+            await taskRun.fetchOutputs();
+          } catch {
+            this.$set(taskRun, '_outputsError', true);
+          }
+        }
+      };
 
-      if (!taskRun.logs) {
-        await taskRun.fetchLogs();
-      }
+      await Promise.all([loadInputs(), loadOutputs()]);
     },
     formatDate(date) {
       return formatDate(date, this.$i18n.locale);

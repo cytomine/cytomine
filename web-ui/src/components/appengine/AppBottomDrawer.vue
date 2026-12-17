@@ -135,6 +135,13 @@ export default {
         eventBus.emit('updateMapSize');
       });
     },
+    async abandonTaskRun(taskRun) {
+      try {
+        await Task.cancelTaskRun(this.currentProject.id, taskRun.id, 'LAUNCH_FAILED');
+      } catch {
+        return;
+      }
+    },
     resetInputs() {
       this.inputs = {};
     },
@@ -142,10 +149,12 @@ export default {
       return Object.entries(this.inputs).map(([parameterName, { type, value }]) => ({ parameterName, type, value }));
     },
     async runTask() {
+      let taskRun = null;
+      let started = false;
       try {
         this.isRunning = true;
 
-        let taskRun = await Task.createTaskRun(
+        taskRun = await Task.createTaskRun(
           this.currentProject.id,
           this.selectedTask.namespace,
           this.selectedTask.version,
@@ -171,6 +180,7 @@ export default {
         }
 
         await Task.runTask(this.currentProject.id, taskRun.id).then(async (event) => {
+          started = true;
           this.$buefy.toast.open({ message: this.$t('app-engine.run.started'), type: 'is-success' });
 
           let taskRun = new TaskRun(event.resource);
@@ -186,6 +196,9 @@ export default {
           ? (e.response.data.message || e.response.data.errorCode)
           : e.message;
         this.$buefy.toast.open({ message: `Error : ${serverError}`, type: 'is-danger', indefinite: true });
+        if (taskRun && !started) {
+          await this.abandonTaskRun(taskRun);
+        }
       }
 
       this.isRunning = false;

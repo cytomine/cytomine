@@ -95,6 +95,7 @@ describe('AppDashboardPage.vue', () => {
       mocks: {
         $i18n: { locale: 'en-GB' },
         $t: (key) => key,
+        $te: () => true,
       },
       computed: {
         currentProject: () => ({ id: '999' }),
@@ -195,22 +196,25 @@ describe('AppDashboardPage.vue', () => {
       expect(run.fetchOutputs).not.toHaveBeenCalled();
     });
 
-    it('should fetch logs when logs are null on details open', async () => {
-      const run = makeTaskRun({ inputs: [], outputs: [], logs: null });
+    it('should still load inputs when loading outputs fails', async () => {
+      const run = makeTaskRun({
+        fetchOutputs: vi.fn(() => Promise.reject(new Error('import failed'))),
+      });
       const wrapper = createWrapper();
 
       await wrapper.vm.onDetailsOpen(run);
 
-      expect(run.fetchLogs).toHaveBeenCalledTimes(1);
+      expect(run.fetchInputs).toHaveBeenCalledTimes(1);
+      expect(run._outputsError).toBe(true);
     });
 
-    it('should not fetch logs when logs are already loaded on details open', async () => {
-      const run = makeTaskRun({ inputs: [], outputs: [], logs: 'Test logs' });
+    it('should not flag outputs as failed when they load', async () => {
+      const run = makeTaskRun();
       const wrapper = createWrapper();
 
       await wrapper.vm.onDetailsOpen(run);
 
-      expect(run.fetchLogs).not.toHaveBeenCalled();
+      expect(run._outputsError).toBe(false);
     });
   });
 

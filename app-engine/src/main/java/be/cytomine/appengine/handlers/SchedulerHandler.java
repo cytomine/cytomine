@@ -1,5 +1,7 @@
 package be.cytomine.appengine.handlers;
 
+import java.util.Optional;
+
 import be.cytomine.appengine.dto.handlers.scheduler.Schedule;
 import be.cytomine.appengine.exceptions.SchedulingException;
 import be.cytomine.appengine.models.task.Run;
@@ -14,5 +16,5 @@ public interface SchedulerHandler {
 
     void deleteRun(Run run) throws SchedulingException;
 
-    String getRunLogs(Run run) throws SchedulingException;
+    Optional<String> getRunLogs(Run run, Integer tailLines);
 }

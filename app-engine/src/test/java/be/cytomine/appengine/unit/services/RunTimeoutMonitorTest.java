@@ -19,8 +19,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import be.cytomine.appengine.handlers.SchedulerHandler;
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.repositories.RunRepository;
+import be.cytomine.appengine.services.RunEventService;
 import be.cytomine.appengine.services.RunTimeoutMonitor;
+import be.cytomine.appengine.states.RunEventCode;
 import be.cytomine.appengine.states.TaskRunState;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,11 +41,16 @@ public class RunTimeoutMonitorTest {
 
     private static final Set<TaskRunState> START_STATES = Set.of(TaskRunState.PENDING);
 
+    private static final Set<TaskRunState> LAUNCH_STATES = Set.of(TaskRunState.CREATED, TaskRunState.PROVISIONED);
+
     @Mock
     private RunRepository runRepository;
 
     @Mock
     private SchedulerHandler schedulerHandler;
+
+    @Mock
+    private RunEventService runEventService;
 
     @InjectMocks
     private RunTimeoutMonitor runTimeoutMonitor;
@@ -51,6 +59,7 @@ public class RunTimeoutMonitorTest {
     public void setUp() {
         ReflectionTestUtils.setField(runTimeoutMonitor, "queueTimeout", Duration.ofMinutes(5));
         ReflectionTestUtils.setField(runTimeoutMonitor, "startTimeout", Duration.ofMinutes(30));
+        ReflectionTestUtils.setField(runTimeoutMonitor, "launchTimeout", Duration.ofHours(1));
     }
 
     @DisplayName("Use the queue timeout for queued runs and the start timeout for pending runs")
@@ -87,6 +96,8 @@ public class RunTimeoutMonitorTest {
         verify(runRepository).saveAndFlush(pending);
         verify(schedulerHandler).deleteRun(queued);
         verify(schedulerHandler).deleteRun(pending);
+        verify(runEventService).record(queued.getId(), RunEventCode.QUEUE_TIMEOUT, timeout("PT5M"));
+        verify(runEventService).record(pending.getId(), RunEventCode.START_TIMEOUT, timeout("PT30M"));
     }
 
     @DisplayName("Skip a run that was updated concurrently")
@@ -101,5 +112,25 @@ public class RunTimeoutMonitorTest {
         runTimeoutMonitor.failStaleRuns();
 
         verify(schedulerHandler, never()).deleteRun(queued);
+    }
+
+    @DisplayName("Fail runs that were never started without trying to delete a pod")
+    @Test
+    public void failStaleRunsShouldFailRunsNeverStarted() throws Exception {
+        Run created = new Run(UUID.randomUUID(), TaskRunState.CREATED, null);
+        when(runRepository.findStaleRuns(eq(QUEUE_STATES), any())).thenReturn(List.of());
+        when(runRepository.findStaleRuns(eq(START_STATES), any())).thenReturn(List.of());
+        when(runRepository.findStaleRuns(eq(LAUNCH_STATES), any())).thenReturn(List.of(created));
+
+        runTimeoutMonitor.failStaleRuns();
+
+        assertEquals(TaskRunState.FAILED, created.getState());
+        verify(runRepository).saveAndFlush(created);
+        verify(runEventService).record(created.getId(), RunEventCode.LAUNCH_TIMEOUT, timeout("PT1H"));
+        verify(schedulerHandler, never()).deleteRun(any());
+    }
+
+    private static RunEventParams timeout(String value) {
+        return RunEventParams.builder().timeout(value).build();
     }
 }

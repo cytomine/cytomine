@@ -9,6 +9,7 @@ import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,8 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
+import be.cytomine.domain.appengine.TaskRun;
+import be.cytomine.domain.appengine.TaskRunEventCode;
 import be.cytomine.domain.security.User;
 import be.cytomine.dto.appengine.task.TaskRunValue;
 import be.cytomine.service.image.AbstractImageService;
@@ -48,8 +51,15 @@ public class AsyncService {
 
     private final ImageServerService imageServerService;
 
+    private final TaskRunEventService taskRunEventService;
+
     @Async
-    public void launchImageAdditionJob(List<TaskRunValue> taskRunId, Long projectId, User currentUser) {
+    public void launchImageAdditionJob(
+        List<TaskRunValue> taskRunId,
+        Long projectId,
+        User currentUser,
+        TaskRun taskRun
+    ) {
         // get all images and arrays of images
         List<TaskRunValue> outputs = taskRunId.stream().filter(
             value -> value.type().equalsIgnoreCase("IMAGE") || (value.type().equalsIgnoreCase("ARRAY")
@@ -59,8 +69,22 @@ public class AsyncService {
             if (output.type().equalsIgnoreCase("IMAGE")) {
                 try {
                     handleImage(output, projectId, currentUser);
-                } catch (IOException | NoSuchAlgorithmException | InvalidKeyException e) {
-                    throw new RuntimeException(e);
+                    taskRunEventService.record(
+                        taskRun,
+                        TaskRunEventCode.RESULTS_IMPORTED,
+                        Map.of("name", output.parameterName())
+                    );
+                } catch (IOException | NoSuchAlgorithmException | InvalidKeyException | RuntimeException e) {
+                    log.warn("Could not import image output '{}'", output.parameterName(), e);
+                    taskRunEventService.record(
+                        taskRun,
+                        TaskRunEventCode.RESULTS_IMPORT_FAILED,
+                        Map.of("name", output.parameterName()),
+                        Map.of(
+                            "error", e.getClass().getSimpleName(),
+                            "message", String.valueOf(e.getMessage())
+                        )
+                    );
                 }
             } else {
                 handleImageArray(output);

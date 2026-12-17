@@ -285,6 +285,7 @@ public class CytomineTests {
             cytomineSteps.selectTask(wait, taskName, taskVersion);
             cytomineSteps.selectAnnotationForGeometryInput(wait);
             cytomineSteps.runTask(wait, driver);
+            cytomineSteps.verifyTaskRunActivity(wait, projectUrl);
             cytomineSteps.deleteTaskRun(wait, projectUrl, taskName);
         } finally {
             cleanup(

@@ -441,6 +441,75 @@ paths:
               schema:
                 $ref: '#/components/schemas/generic_error'
 
+  /task-runs/{run_id}/events:
+    get:
+      summary: Get the history of a task run
+      operationId: getTaskRunEvents
+      parameters:
+        - in: path
+          name: run_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The UUID of the task run
+        - in: query
+          name: includeDetails
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: Include internal details meant for administrators
+      responses:
+        '200':
+          description: events of the task run, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/task_run_event'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/generic_error'
+
+  /task-runs/{run_id}/logs:
+    get:
+      summary: Get the output printed by the task of a run
+      operationId: getTaskRunLogs
+      parameters:
+        - in: path
+          name: run_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The UUID of the task run
+        - in: query
+          name: tail
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+          description: Only return the last lines of the output
+      responses:
+        '200':
+          description: output of the task, or unavailable when it cannot be read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/task_run_logs'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/generic_error'
+
   /task-runs/{run_id}/inputs.zip:
     get:
       summary: Download inputs of a task
@@ -1326,6 +1395,38 @@ components:
         - FAILED       # an error occurred and stopped the process of executing the task (terminal state)
         - FINISHED     # task successfully executed and outputs available (terminal state)
 
+    task_run_event:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        level:
+          type: string
+          enum: [INFO, WARNING, ERROR]
+        code:
+          type: string
+          description: code of the event, translated by clients
+        params:
+          type: object
+          additionalProperties: true
+        details:
+          type: object
+          additionalProperties: true
+          description: internal details for administrators, only returned when requested
+
+    task_run_logs:
+      type: object
+      properties:
+        available:
+          type: boolean
+          description: false when the output cannot be read
+        content:
+          type: string
+
     task_run:
       type: object
       properties:
@@ -1504,7 +1605,11 @@ components:
             desired:
               oneOf:
                 - type: string
-                  enum: ["running"]
+                  enum: ["running", "FAILED"]
+            reason:
+              description: code explaining why a run is cancelled, used with the FAILED state
+              type: string
+              pattern: '^[A-Z][A-Z_]{0,63}$'
 
     generic_state_action_success:
       type: object

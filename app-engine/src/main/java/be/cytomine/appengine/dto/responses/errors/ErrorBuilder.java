@@ -71,12 +71,10 @@ public class ErrorBuilder {
     }
 
     /**
-     * Build a server error
-     *
-     * @param e Exception triggered by the server error
+     * Build a server error without exposing internal details
      */
-    public static AppEngineError buildServerError(Exception e) {
-        ServerError serverError = new ServerError(e.getMessage());
+    public static AppEngineError buildServerError() {
+        ServerError serverError = new ServerError("An unexpected error occurred");
         return build(ErrorCode.INTERNAL_SERVER_ERROR, serverError);
     }
 }

@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
@@ -24,6 +25,7 @@ import io.fabric8.kubernetes.api.model.Volume;
 import io.fabric8.kubernetes.api.model.VolumeBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientException;
+import io.fabric8.kubernetes.client.dsl.ContainerResource;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +43,7 @@ import be.cytomine.appengine.handlers.scheduler.impl.utils.PodInformer;
 import be.cytomine.appengine.models.task.Run;
 import be.cytomine.appengine.models.task.Task;
 import be.cytomine.appengine.repositories.RunRepository;
+import be.cytomine.appengine.services.RunEventService;
 
 @Service
 @Slf4j
@@ -52,6 +55,8 @@ public class KubernetesScheduler implements SchedulerHandler {
     private final KubernetesClient kubernetesClient;
 
     private final RunRepository runRepository;
+
+    private final RunEventService runEventService;
 
     @Value("${scheduler.registry-advertised-url}")
     private String registryAdvertisedUrl;
@@ -345,7 +350,7 @@ public class KubernetesScheduler implements SchedulerHandler {
             kubernetesClient.pods().inNamespace(tasksNamespace).resource(podBuilder.build()).create();
         } catch (KubernetesClientException e) {
             log.error("Schedule: failed to create task pod for run {}", runId, e);
-            throw new SchedulingException("Task Pod failed to be scheduled on the cluster");
+            throw new SchedulingException("Task Pod failed to be scheduled on the cluster: " + e.getMessage());
         }
 
         log.info("Schedule: Task Pod queued for execution on the cluster");
@@ -373,7 +378,7 @@ public class KubernetesScheduler implements SchedulerHandler {
         }
 
         log.info("Monitor: add informer to the cluster");
-        podInformer = new PodInformer(runRepository, kubernetesClient);
+        podInformer = new PodInformer(runRepository, kubernetesClient, runEventService);
         kubernetesClient.pods().inNamespace(tasksNamespace).inform(podInformer).run();
         log.info("Monitor: informer added");
     }
@@ -408,25 +413,20 @@ public class KubernetesScheduler implements SchedulerHandler {
     }
 
     @Override
-    public String getRunLogs(Run run) throws SchedulingException {
+    public Optional<String> getRunLogs(Run run, Integer tailLines) {
         String taskName = run.getTask().getName().toLowerCase().replaceAll("[^a-zA-Z0-9]", "");
         String podName = taskName + "-" + run.getId();
 
         try {
-            return kubernetesClient.pods()
+            ContainerResource container = kubernetesClient.pods()
                 .inNamespace(tasksNamespace)
                 .withName(podName)
-                .inContainer("task")
-                .getLog(true);
+                .inContainer("task");
+            String logs = tailLines == null ? container.getLog() : container.tailingLines(tailLines).getLog();
+            return Optional.ofNullable(logs);
         } catch (KubernetesClientException e) {
-            log.error("Failed to get pod '{}' logs for run '{}'", podName, run.getId(), e);
-            String errorMessage = String.format(
-                "Failed to get pod '%s' logs for run '%s': %s",
-                podName,
-                run.getId(),
-                e.getMessage()
-            );
-            throw new SchedulingException(errorMessage);
+            log.warn("Failed to get pod '{}' logs for run '{}'", podName, run.getId(), e);
+            return Optional.empty();
         }
     }
 }

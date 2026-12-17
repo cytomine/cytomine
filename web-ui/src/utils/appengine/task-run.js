@@ -17,6 +17,10 @@ export default class TaskRun extends Model {
     };
   }
 
+  static get LOG_TAIL_LINES() {
+    return 2000;
+  }
+
   static get TERMINAL_STATES() {
     return new Set([
       this.STATES.FAILED,
@@ -113,14 +117,27 @@ export default class TaskRun extends Model {
     return data;
   }
 
-  async fetchLogs() {
-    if (this.state !== TaskRun.STATES.FINISHED) {
-      return null;
+  async fetchLogs(tail = TaskRun.LOG_TAIL_LINES) {
+    let logs;
+    try {
+      logs = (await Cytomine.instance.api.get(`${this.uri}/logs`, { params: { tail } })).data;
+    } catch {
+      logs = { available: false, content: '' };
     }
-
-    const logs = (await Cytomine.instance.api.get(`${this.uri}/logs`)).data;
     Vue.set(this, 'logs', logs);
 
     return logs;
+  }
+
+  async fetchEvents() {
+    let events;
+    try {
+      events = (await Cytomine.instance.api.get(`${this.uri}/events`)).data;
+    } catch {
+      events = this.events ?? [];
+    }
+    Vue.set(this, 'events', events);
+
+    return events;
   }
 }

@@ -16,7 +16,9 @@ import org.springframework.stereotype.Service;
 import be.cytomine.appengine.exceptions.SchedulingException;
 import be.cytomine.appengine.handlers.SchedulerHandler;
 import be.cytomine.appengine.models.task.Run;
+import be.cytomine.appengine.models.task.RunEventParams;
 import be.cytomine.appengine.repositories.RunRepository;
+import be.cytomine.appengine.states.RunEventCode;
 import be.cytomine.appengine.states.TaskRunState;
 
 @Slf4j
@@ -34,9 +36,16 @@ public class RunTimeoutMonitor {
         TaskRunState.PENDING
     );
 
+    private static final Set<TaskRunState> LAUNCH_STATES = Set.of(
+        TaskRunState.CREATED,
+        TaskRunState.PROVISIONED
+    );
+
     private final RunRepository runRepository;
 
     private final SchedulerHandler schedulerHandler;
+
+    private final RunEventService runEventService;
 
     @Value("${scheduler.run.queue-timeout:PT5M}")
     private Duration queueTimeout;
@@ -44,16 +53,25 @@ public class RunTimeoutMonitor {
     @Value("${scheduler.run.start-timeout:PT30M}")
     private Duration startTimeout;
 
+    @Value("${scheduler.run.launch-timeout:PT1H}")
+    private Duration launchTimeout;
+
     @Scheduled(
         fixedDelayString = "${scheduler.run.timeout-check-interval:PT1M}",
         initialDelayString = "${scheduler.run.timeout-check-interval:PT1M}"
     )
     public void failStaleRuns() {
-        failRunsWaitingLongerThan(QUEUE_STATES, queueTimeout);
-        failRunsWaitingLongerThan(START_STATES, startTimeout);
+        failRunsWaitingLongerThan(QUEUE_STATES, queueTimeout, RunEventCode.QUEUE_TIMEOUT, true);
+        failRunsWaitingLongerThan(START_STATES, startTimeout, RunEventCode.START_TIMEOUT, true);
+        failRunsWaitingLongerThan(LAUNCH_STATES, launchTimeout, RunEventCode.LAUNCH_TIMEOUT, false);
     }
 
-    private void failRunsWaitingLongerThan(Set<TaskRunState> states, Duration timeout) {
+    private void failRunsWaitingLongerThan(
+        Set<TaskRunState> states,
+        Duration timeout,
+        RunEventCode reason,
+        boolean hasPod
+    ) {
         LocalDateTime cutoff = LocalDateTime.now().minus(timeout);
         List<Run> staleRuns = runRepository.findStaleRuns(states, cutoff);
 
@@ -70,6 +88,11 @@ public class RunTimeoutMonitor {
                 runRepository.saveAndFlush(run);
             } catch (OptimisticLockingFailureException e) {
                 log.info("Run Timeout Monitor: run {} changed concurrently, skipping", run.getId());
+                continue;
+            }
+            runEventService.record(run.getId(), reason, RunEventParams.builder().timeout(timeout.toString()).build());
+
+            if (!hasPod) {
                 continue;
             }
 

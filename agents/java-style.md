@@ -7,5 +7,5 @@
 - always use `record` unless it is an `@Entity`.
 - in `record` instanciate all List/Set/Map/Optional to a default value.
 - to map one type to another use `ObjectMapper`
-- use `@RequiredArgsConstructor` or `@AllArgsConstructor`, never write constructors in `class`.
+- use `@RequiredArgsConstructor` or `@AllArgsConstructor`, never write constructors in `class`. Never `@Builder`.
 

@@ -151,4 +151,7 @@
 
     <include file="/config/liquibase/changelog/2026-12-01-sample-per-pixel-default.sql"
              relativeToChangelogFile="false"/>
+
+    <include file="/config/liquibase/changelog/2026-12-17-abstract-image-uploaded-file-unique.sql"
+             relativeToChangelogFile="false"/>
 </databaseChangeLog>

@@ -28,7 +28,7 @@ public interface AbstractImageRepository
     @EntityGraph(attributePaths = {"uploadedFile"})
     Page<AbstractImage> findAll(@Nullable Specification<AbstractImage> spec, Pageable pageable);
 
-    List<AbstractImage> findAllByUploadedFile(UploadedFile uploadedFile);
+    Optional<AbstractImage> findByUploadedFile(UploadedFile uploadedFile);
 
     @Query(value = "SELECT DISTINCT ii.baseImage.id FROM ImageInstance ii WHERE ii.project = :project")
     Set<Long> findAllIdsByProject(Project project);

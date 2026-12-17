@@ -1,0 +1,6 @@
+- use primitive types everywhere unless it is an @Entity, or in an Optional.
+- use Optional.java instead of testing nullability.
+- never call Optional.get(), use .map() instead.
+- never type as Object, use types carefully. Precise types are always better than opaque validation.
+- if the editing touches the return objects, add e2e-tests.
+- avoid static methods, create spring components even for only one method.

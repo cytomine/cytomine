@@ -66,7 +66,13 @@ public class UserController {
             createUser.password(),
             Optional.ofNullable(iamId)
         );
-        return userHttpContract.create(userWithIamReference);
+        try {
+            return userHttpContract.create(userWithIamReference);
+        } catch (RuntimeException e) {
+            log.error("User {} could not be saved, removing its IAM account", createUser.username(), e);
+            accountService.deleteAfterFailedCreation(createUser.username());
+            throw e;
+        }
     }
 
     private Account toAccount(CreateUser createUser) {

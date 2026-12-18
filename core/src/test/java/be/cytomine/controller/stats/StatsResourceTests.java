@@ -192,7 +192,8 @@ public class StatsResourceTests {
             .andExpect(jsonPath("$.collection", hasSize(equalTo(2))))
             .andExpect(jsonPath("$.collection[?(@.username=='" + term.getName() + "')].id").value(
                 term.getId().intValue()))
-            .andExpect(jsonPath("$.collection[?(@.username=='" + term.getName() + "')].value").value(1));
+            .andExpect(jsonPath("$.collection[?(@.username=='" + term.getName() + "')].value").value(1))
+            .andExpect(jsonPath("$.collection[?(@.key=='" + term.getName() + "')].value").value(1));;
 
         restStatsControllerMockMvc.perform(get("/api/project/{project}/stats/term.json", project.getId())
                 .param("startDate", String.valueOf(DateUtils.addDays(new Date(), -10).getTime()))
@@ -294,6 +295,7 @@ public class StatsResourceTests {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.collection", hasSize(equalTo(1))))
             .andExpect(jsonPath("$.collection[0].id").value(builder.givenSuperAdmin().id()))
+            .andExpect(jsonPath("$.collection[0].key").value(builder.givenSuperAdmin().username()))
             .andExpect(jsonPath("$.collection[0].value").value(0));
 
         UserAnnotation annotation1 = builder.givenAUserAnnotation(project);

@@ -203,6 +203,7 @@ public class StatsService {
         for (UserResponse user : userService.listLayers(project)) {
             JsonObject item = new JsonObject();
             item.put("id", user.id());
+            item.put("key", user.username());
             item.put("username", user.username());
             item.put("value", 0);
             result.put(item.getId(), item);
@@ -258,7 +259,13 @@ public class StatsService {
         return statsHttpContract.findTermsByProject(project.getId(), start, end, Pageable.unpaged())
             .stream()
             .filter(s -> !leafsOnly || s.id() == null || !nonLeafTermIds.contains(s.id()))
-            .map(s -> JsonObject.of("id", s.id(), "username", s.name(), "value", s.count(), "color", s.color()))
+            .map(s -> JsonObject.of(
+                "id", s.id(),
+                "key", s.name(),
+                "username", s.name(),
+                "value", s.count(),
+                "color", s.color()
+            ))
             .toList();
     }
 

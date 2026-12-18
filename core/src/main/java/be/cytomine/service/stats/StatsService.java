@@ -29,7 +29,6 @@ import org.cytomine.common.repository.http.TermRelationHttpContract;
 import org.cytomine.common.repository.model.command.payload.response.TermRelationResponse;
 import org.cytomine.common.repository.model.command.payload.response.UserResponse;
 import org.cytomine.common.repository.model.stat.payload.StatPerTermAndImage;
-import org.cytomine.common.repository.model.stat.payload.StatTerm;
 import org.cytomine.common.repository.model.stat.payload.StatUserTerm;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -203,6 +202,7 @@ public class StatsService {
         for (UserResponse user : userService.listLayers(project)) {
             JsonObject item = new JsonObject();
             item.put("id", user.id());
+            item.put("key", user.username());
             item.put("username", user.username());
             item.put("value", 0);
             result.put(item.getId(), item);
@@ -217,18 +217,23 @@ public class StatsService {
         return new ArrayList<>(result.values());
     }
 
-    public List<StatTerm> statTermSlide(
+    public List<JsonObject> statTermSlide(
         Project project,
         Optional<LocalDateTime> startDate,
         Optional<LocalDateTime> endDate
     ) {
         securityACLService.check(project, READ);
-        return statsHttpContract.findTermsByProject(
-            project.getId(),
-            startDate,
-            endDate,
-            Pageable.unpaged()
-        ).stream().toList();
+        return statsHttpContract.findTermsByProject(project.getId(), startDate, endDate, Pageable.unpaged())
+            .stream()
+            .map(s -> JsonObject.of(
+                "id", s.id(),
+                "key", s.name(),
+                "name", s.name(),
+                "value", s.count(),
+                "count", s.count(),
+                "color", s.color()
+            ))
+            .toList();
     }
 
     public List<StatPerTermAndImage> statPerTermAndImage(Project project, Date startDate, Date endDate) {
@@ -255,10 +260,16 @@ public class StatsService {
                 .stream().map(TermRelationResponse::term1Id).collect(toSet())
             : Set.of();
 
-        return statsHttpContract.findTermsByProject(project.getId(), start, end, Pageable.unpaged())
+        return statsHttpContract.findAnnotationsPerTermByProject(project.getId(), start, end, Pageable.unpaged())
             .stream()
             .filter(s -> !leafsOnly || s.id() == null || !nonLeafTermIds.contains(s.id()))
-            .map(s -> JsonObject.of("id", s.id(), "username", s.name(), "value", s.count(), "color", s.color()))
+            .map(s -> JsonObject.of(
+                "id", s.id(),
+                "key", s.name(),
+                "username", s.name(),
+                "value", s.count(),
+                "color", s.color()
+            ))
             .toList();
     }
 

@@ -41,8 +41,8 @@ public interface TermRepository extends JpaRepository<TermEntity, Long> {
             LEFT JOIN annotation_term at ON at.user_annotation_id = ua.id
             LEFT JOIN term t ON t.id = at.term_id
             WHERE ua.project_id = :projectId
-            AND (CAST(:startDate AS timestamp) IS NULL OR at.created > :startDate)
-            AND (CAST(:endDate AS timestamp) IS NULL OR at.created < :endDate)
+            AND (CAST(:startDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) > :startDate)
+            AND (CAST(:endDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) < :endDate)
             GROUP BY at.term_id, t.id, t.name, t.color
             """,
         countQuery = """
@@ -51,14 +51,45 @@ public interface TermRepository extends JpaRepository<TermEntity, Long> {
                 FROM user_annotation ua
                 LEFT JOIN annotation_term at ON at.user_annotation_id = ua.id
                 WHERE ua.project_id = :projectId
-                AND (CAST(:startDate AS timestamp) IS NULL OR at.created > :startDate)
-                AND (CAST(:endDate AS timestamp) IS NULL OR at.created < :endDate)
+                AND (CAST(:startDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) > :startDate)
+                AND (CAST(:endDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) < :endDate)
                 GROUP BY at.term_id
             ) AS _count
             """,
         nativeQuery = true
     )
     Page<StatTermProjection> findAllByProjectForStats(
+        long projectId,
+        LocalDateTime startDate,
+        LocalDateTime endDate,
+        Pageable pageable
+    );
+
+    @Query(
+        value = """
+            SELECT t.id AS id, t.name AS name, count(DISTINCT ua.id) AS count, t.color AS color
+            FROM user_annotation ua
+            LEFT JOIN annotation_term at ON at.user_annotation_id = ua.id
+            LEFT JOIN term t ON t.id = at.term_id
+            WHERE ua.project_id = :projectId
+            AND (CAST(:startDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) > :startDate)
+            AND (CAST(:endDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) < :endDate)
+            GROUP BY at.term_id, t.id, t.name, t.color
+            """,
+        countQuery = """
+            SELECT count(*) FROM (
+                SELECT at.term_id
+                FROM user_annotation ua
+                LEFT JOIN annotation_term at ON at.user_annotation_id = ua.id
+                WHERE ua.project_id = :projectId
+                AND (CAST(:startDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) > :startDate)
+                AND (CAST(:endDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) < :endDate)
+                GROUP BY at.term_id
+            ) AS _count
+            """,
+        nativeQuery = true
+    )
+    Page<StatTermProjection> findAllAnnotationsPerTermByProjectForStats(
         long projectId,
         LocalDateTime startDate,
         LocalDateTime endDate,
@@ -102,8 +133,8 @@ public interface TermRepository extends JpaRepository<TermEntity, Long> {
             WHERE ua.deleted IS NULL
             AND at.deleted IS NULL
             AND ua.project_id = :projectId
-            AND (CAST(:startDate AS timestamp) IS NULL OR at.created > :startDate)
-            AND (CAST(:endDate AS timestamp) IS NULL OR at.created < :endDate)
+            AND (CAST(:startDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) > :startDate)
+            AND (CAST(:endDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) < :endDate)
             GROUP BY ua.image_id, at.term_id
             ORDER BY ua.image_id, at.term_id
             """,
@@ -115,8 +146,8 @@ public interface TermRepository extends JpaRepository<TermEntity, Long> {
                 WHERE ua.deleted IS NULL
                 AND at.deleted IS NULL
                 AND ua.project_id = :projectId
-                AND (CAST(:startDate AS timestamp) IS NULL OR at.created > :startDate)
-                AND (CAST(:endDate AS timestamp) IS NULL OR at.created < :endDate)
+                AND (CAST(:startDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) > :startDate)
+                AND (CAST(:endDate AS timestamp) IS NULL OR COALESCE(at.created, ua.created) < :endDate)
                 GROUP BY ua.image_id, at.term_id
             ) AS _count
             """,

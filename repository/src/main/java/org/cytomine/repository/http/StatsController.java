@@ -42,6 +42,21 @@ public class StatsController implements StatsHttpContract {
     }
 
     @Override
+    public Page<StatTerm> findAnnotationsPerTermByProject(
+        long projectId,
+        Optional<LocalDateTime> startDate,
+        Optional<LocalDateTime> endDate,
+        Pageable pageable
+    ) {
+        return termRepository.findAllAnnotationsPerTermByProjectForStats(
+            projectId,
+            startDate.orElse(null),
+            endDate.orElse(null),
+            pageable
+        ).map(statsMapper::map);
+    }
+
+    @Override
     public Page<FlatStatUserTerm> findUserTermsByProject(long projectId, Pageable pageable) {
         return termRepository.findAllByUsersByProjectForStats(projectId, pageable).map(statsMapper::map);
     }

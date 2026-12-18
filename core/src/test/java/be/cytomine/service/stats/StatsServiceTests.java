@@ -269,7 +269,7 @@ public class StatsServiceTests {
 
         when(statsHttpContract.findTermsByProject(project.getId(), Optional.empty(), Optional.empty(),
             Pageable.unpaged())).thenReturn(new PageImpl<>(List.of()));
-        List<StatTerm> results = statsService.statTermSlide(project, Optional.empty(), Optional.empty());
+        List<JsonObject> results = statsService.statTermSlide(project, Optional.empty(), Optional.empty());
         assertThat(results).hasSize(0);
 
         Term term = builder.givenATerm(project.getOntology());
@@ -279,8 +279,9 @@ public class StatsServiceTests {
                 new PageImpl<>(List.of(new StatTerm(term.getId(), term.getName(), term.getColor(), 0))));
         results = statsService.statTermSlide(project, Optional.empty(), Optional.empty());
         assertThat(results).hasSize(1);
-        assertThat(results.getFirst().id()).isEqualTo(term.getId());
-        assertThat(results.getFirst().count()).isEqualTo(0);
+        assertThat(results.getFirst().getId()).isEqualTo(term.getId());
+        assertThat(results.getFirst().get("key")).isEqualTo(term.getName());
+        assertThat(results.getFirst().get("value")).isEqualTo(0L);
 
         UserAnnotation annotation1 = builder.givenAUserAnnotation(project);
         annotation1.setCreated(DateUtils.addDays(new Date(), -1));
@@ -292,8 +293,9 @@ public class StatsServiceTests {
                 new PageImpl<>(List.of(new StatTerm(term.getId(), term.getName(), term.getColor(), 1))));
         results = statsService.statTermSlide(project, Optional.empty(), Optional.empty());
         assertThat(results).hasSize(1);
-        assertThat(results.getFirst().id()).isEqualTo(term.getId());
-        assertThat(results.getFirst().count()).isEqualTo(1L);
+        assertThat(results.getFirst().getId()).isEqualTo(term.getId());
+        assertThat(results.getFirst().get("key")).isEqualTo(term.getName());
+        assertThat(results.getFirst().get("value")).isEqualTo(1L);
 
         Term term2 = builder.givenATerm(project.getOntology());
 
@@ -312,15 +314,15 @@ public class StatsServiceTests {
                 new StatTerm(term2.getId(), term2.getName(), term2.getColor(), 0))));
         results = statsService.statTermSlide(project, startDate, endDate);
         assertThat(results).hasSize(2);
-        assertThat(results.get(0).count()).isEqualTo(0);
-        assertThat(results.get(1).count()).isEqualTo(0);
+        assertThat(results.get(0).get("value")).isEqualTo(0L);
+        assertThat(results.get(1).get("value")).isEqualTo(0L);
     }
 
     @Test
     void statsTerm() {
         Project project = builder.givenAProject();
 
-        when(statsHttpContract.findTermsByProject(eq(project.getId()), eq(Optional.empty()),
+        when(statsHttpContract.findAnnotationsPerTermByProject(eq(project.getId()), eq(Optional.empty()),
             eq(Optional.empty()), eq(Pageable.unpaged()))).thenReturn(new PageImpl<>(List.of()));
         List<JsonObject> results = statsService.statTerm(project, null, null, false);
 
@@ -331,7 +333,7 @@ public class StatsServiceTests {
         long termId = annotationTerm.getTerm().getId();
         Term term = annotationTerm.getTerm();
 
-        when(statsHttpContract.findTermsByProject(eq(project.getId()), eq(Optional.empty()),
+        when(statsHttpContract.findAnnotationsPerTermByProject(eq(project.getId()), eq(Optional.empty()),
             eq(Optional.empty()), eq(Pageable.unpaged()))).thenReturn(
                 new PageImpl<>(List.of(new StatTerm(termId, term.getName(), term.getColor(), 1))));
         results = statsService.statTerm(project, null, null, false);
@@ -344,7 +346,7 @@ public class StatsServiceTests {
         builder.givenAnAnnotationTerm(annotation1, annotationTerm.getTerm());
         builder.persistAndReturn(annotation1);
 
-        when(statsHttpContract.findTermsByProject(eq(project.getId()), eq(Optional.empty()),
+        when(statsHttpContract.findAnnotationsPerTermByProject(eq(project.getId()), eq(Optional.empty()),
             eq(Optional.empty()), eq(Pageable.unpaged()))).thenReturn(
                 new PageImpl<>(List.of(new StatTerm(termId, term.getName(), term.getColor(), 2))));
         results = statsService.statTerm(project, null, null, false);
@@ -352,7 +354,7 @@ public class StatsServiceTests {
         assertThat(results.getFirst().getId()).isEqualTo(annotationTerm.getTerm().getId());
         assertThat(results.getFirst().get("value")).isEqualTo(2L);
 
-        when(statsHttpContract.findTermsByProject(eq(project.getId()), any(), any(),
+        when(statsHttpContract.findAnnotationsPerTermByProject(eq(project.getId()), any(), any(),
             eq(Pageable.unpaged()))).thenReturn(
                 new PageImpl<>(List.of(new StatTerm(termId, term.getName(), term.getColor(), 0))));
         results = statsService.statTerm(project, DateUtils.addDays(new Date(), -40), DateUtils.addDays(new Date(), -20),
@@ -566,7 +568,7 @@ public class StatsServiceTests {
         project.setOntology(null);
         builder.persistAndReturn(project);
 
-        when(statsHttpContract.findTermsByProject(eq(project.getId()), eq(Optional.empty()),
+        when(statsHttpContract.findAnnotationsPerTermByProject(eq(project.getId()), eq(Optional.empty()),
             eq(Optional.empty()), eq(Pageable.unpaged()))).thenReturn(
                 new PageImpl<>(List.of(new StatTerm(null, null, null, 1))));
 

@@ -1,6 +1,8 @@
 package org.cytomine.repository.persistence;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.cytomine.common.PostGisTestConfiguration;
@@ -35,12 +37,13 @@ class TermRepositoryStatsTest {
     @Autowired
     private StatsMapper statsMapper;
 
+    private long userId;
     private long projectId;
     private long imageInstanceId;
 
     @BeforeEach
     void setUp() {
-        long userId = jdbcTemplate.queryForObject(
+        userId = jdbcTemplate.queryForObject(
             "INSERT INTO sec_user (version, username) VALUES (0, ?) RETURNING id", Long.class,
             UUID.randomUUID().toString());
 
@@ -61,13 +64,41 @@ class TermRepositoryStatsTest {
             imageInstanceId, abstractImageId, projectId, userId);
 
         // A user annotation without any term
-        jdbcTemplate.update(
-            "INSERT INTO user_annotation (id, version, count_comments, count_reviewed_annotations, image_id,"
-                + " location, project_id, user_id, wkt_location) "
-                + "VALUES (nextval('hibernate_sequence'), 0, 0, 0, ?,"
+        insertAnnotation();
+    }
+
+    private long insertAnnotation() {
+        return jdbcTemplate.queryForObject(
+            "INSERT INTO user_annotation (id, version, count_comments, count_reviewed_annotations, created,"
+                + " image_id, location, project_id, user_id, wkt_location) "
+                + "VALUES (nextval('hibernate_sequence'), 0, 0, 0, now(), ?,"
                 + " ST_GeomFromText('POLYGON((0 0, 0 1, 1 1, 1 0, 0 0))'), ?, ?,"
-                + " 'POLYGON((0 0, 0 1, 1 1, 1 0, 0 0))')",
-            imageInstanceId, projectId, userId);
+                + " 'POLYGON((0 0, 0 1, 1 1, 1 0, 0 0))') RETURNING id",
+            Long.class, imageInstanceId, projectId, userId);
+    }
+
+    private long insertTerm() {
+        long ontologyId = jdbcTemplate.queryForObject(
+            "INSERT INTO ontology (version, name, user_id) VALUES (0, 'ontology', ?) RETURNING id",
+            Long.class, userId);
+        return jdbcTemplate.queryForObject(
+            "INSERT INTO term (version, color, name, ontology_id) VALUES (0, '#ff0000', 'term', ?) RETURNING id",
+            Long.class, ontologyId);
+    }
+
+    private void insertAnnotationTerm(long annotationId, long termId) {
+        jdbcTemplate.update(
+            "INSERT INTO annotation_term (id, version, created, term_id, user_annotation_id, user_id) "
+                + "VALUES (nextval('hibernate_sequence'), 0, now(), ?, ?, ?)",
+            termId, annotationId, userId);
+    }
+
+    private static long countOf(List<StatTermProjection> stats, Long termId) {
+        return stats.stream()
+            .filter(s -> Objects.equals(s.getId(), termId))
+            .findFirst()
+            .orElseThrow()
+            .getCount();
     }
 
     @Test
@@ -89,8 +120,47 @@ class TermRepositoryStatsTest {
         assertEquals(imageInstanceId, stats.getFirst().getImageId());
         assertNull(stats.getFirst().getTermId());
         assertEquals(1, stats.getFirst().getCountAnnotations());
-    
+
         StatPerTermAndImage payload = statsMapper.map(stats.getFirst());
         assertNull(payload.termId());
+    }
+
+    @Test
+    void termStatsCountAnnotationsPerTermAndImagesPerTermSeparately() {
+        long termId = insertTerm();
+        // Two annotations with the same term on the same image
+        insertAnnotationTerm(insertAnnotation(), termId);
+        insertAnnotationTerm(insertAnnotation(), termId);
+
+        List<StatTermProjection> annotationsPerTerm = termRepository
+            .findAllAnnotationsPerTermByProjectForStats(projectId, null, null, Pageable.unpaged()).getContent();
+        assertEquals(2, countOf(annotationsPerTerm, termId));
+        assertEquals(1, countOf(annotationsPerTerm, null));
+
+        List<StatTermProjection> imagesPerTerm = termRepository
+            .findAllByProjectForStats(projectId, null, null, Pageable.unpaged()).getContent();
+        assertEquals(1, countOf(imagesPerTerm, termId));
+        assertEquals(1, countOf(imagesPerTerm, null));
+    }
+
+    @Test
+    void termStatsWithDateRangeKeepAnnotationsWithoutTerm() {
+        LocalDateTime startDate = LocalDateTime.now().minusDays(1);
+        LocalDateTime endDate = LocalDateTime.now().plusDays(1);
+
+        List<StatTermProjection> annotationsPerTerm = termRepository
+            .findAllAnnotationsPerTermByProjectForStats(projectId, startDate, endDate, Pageable.unpaged())
+            .getContent();
+        assertEquals(1, countOf(annotationsPerTerm, null));
+
+        List<StatTermProjection> imagesPerTerm = termRepository
+            .findAllByProjectForStats(projectId, startDate, endDate, Pageable.unpaged()).getContent();
+        assertEquals(1, countOf(imagesPerTerm, null));
+
+        List<StatPerTermAndImageProjection> perTermAndImage = termRepository
+            .findAllPerTermAndImageByProjectForStats(projectId, startDate, endDate, Pageable.unpaged())
+            .getContent();
+        assertEquals(1, perTermAndImage.size());
+        assertNull(perTermAndImage.getFirst().getTermId());
     }
 }

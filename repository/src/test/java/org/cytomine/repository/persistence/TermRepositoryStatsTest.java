@@ -4,7 +4,9 @@ import java.util.List;
 import java.util.UUID;
 
 import org.cytomine.common.PostGisTestConfiguration;
+import org.cytomine.common.repository.model.stat.payload.StatPerTermAndImage;
 import org.cytomine.repository.RepositoryApp;
+import org.cytomine.repository.mapper.StatsMapper;
 import org.cytomine.repository.persistence.projection.StatPerTermAndImageProjection;
 import org.cytomine.repository.persistence.projection.StatTermProjection;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,9 @@ class TermRepositoryStatsTest {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private StatsMapper statsMapper;
 
     private long projectId;
     private long imageInstanceId;
@@ -84,5 +89,8 @@ class TermRepositoryStatsTest {
         assertEquals(imageInstanceId, stats.getFirst().getImageId());
         assertNull(stats.getFirst().getTermId());
         assertEquals(1, stats.getFirst().getCountAnnotations());
+    
+        StatPerTermAndImage payload = statsMapper.map(stats.getFirst());
+        assertNull(payload.termId());
     }
 }

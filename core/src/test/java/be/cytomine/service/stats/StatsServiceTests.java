@@ -559,4 +559,21 @@ public class StatsServiceTests {
         assertThat(jsonObjects.get(1).getJSONAttrLong("size")).isEqualTo(3);
         assertThat(jsonObjects.get(2).getJSONAttrLong("size")).isEqualTo(3);
     }
+
+    @Test
+    void statsTermForProjectWithoutOntologyAndAnnotationWithoutTerm() {
+        Project project = builder.givenAProject();
+        project.setOntology(null);
+        builder.persistAndReturn(project);
+
+        when(statsHttpContract.findTermsByProject(eq(project.getId()), eq(Optional.empty()),
+            eq(Optional.empty()), eq(Pageable.unpaged()))).thenReturn(
+                new PageImpl<>(List.of(new StatTerm(null, null, null, 1))));
+
+        List<JsonObject> results = statsService.statTerm(project, null, null, true);
+
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst().get("id")).isNull();
+        assertThat(results.getFirst().get("value")).isEqualTo(1L);
+    }
 }

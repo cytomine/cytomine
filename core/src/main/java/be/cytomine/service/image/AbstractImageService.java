@@ -135,9 +135,7 @@ public class AbstractImageService extends ModelService {
     public Optional<AbstractImage> findByUploadedFile(Long id) {
         UploadedFile uploadedFile = uploadedFileRepository.findById(id)
             .orElseThrow(() -> new ObjectNotFoundException("UploadedFile", id));
-        Optional<AbstractImage> abstractImage = abstractImageRepository.findAllByUploadedFile(uploadedFile)
-            .stream()
-            .findAny();
+        Optional<AbstractImage> abstractImage = abstractImageRepository.findByUploadedFile(uploadedFile);
         abstractImage.ifPresent(image -> securityACLService.check(image.container(), READ));
         return abstractImage;
     }

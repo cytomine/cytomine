@@ -9,6 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Min;
 import lombok.Getter;
@@ -25,7 +26,7 @@ import be.cytomine.utils.JsonObject;
 @Setter
 public class AbstractImage extends CytomineDomain {
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @OneToOne(fetch = FetchType.EAGER)
     private UploadedFile uploadedFile;
 
     private String originalFilename;

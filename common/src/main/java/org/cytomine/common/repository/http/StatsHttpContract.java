@@ -23,6 +23,12 @@ public interface StatsHttpContract {
         @RequestParam(required = false) Optional<LocalDateTime> endDate,
         Pageable pageable);
 
+    @GetExchange("/annotations-per-term/project/{projectId}")
+    Page<StatTerm> findAnnotationsPerTermByProject(@PathVariable long projectId,
+        @RequestParam(required = false) Optional<LocalDateTime> startDate,
+        @RequestParam(required = false) Optional<LocalDateTime> endDate,
+        Pageable pageable);
+
     @GetExchange("/per-user/project/{projectId}")
     Page<FlatStatUserTerm> findUserTermsByProject(@PathVariable long projectId,
         Pageable pageable);

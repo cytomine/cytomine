@@ -170,7 +170,7 @@ public class StatsResourceTests {
         long projectId = project.getId();
 
         when(termRelationHttpContract.findAllByOntologyId(eq(ontologyId))).thenReturn(List.of());
-        when(statsHttpContract.findTermsByProject(eq(projectId), any(), any(), any(Pageable.class)))
+        when(statsHttpContract.findAnnotationsPerTermByProject(eq(projectId), any(), any(), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(new StatTerm(0L, "No term", "#fff", 0))));
 
         restStatsControllerMockMvc.perform(get("/api/project/{project}/stats/term.json", project.getId()))
@@ -181,7 +181,7 @@ public class StatsResourceTests {
         entityManager.refresh(project.getOntology());
 
         Term term = annotationTerm.getTerm();
-        when(statsHttpContract.findTermsByProject(eq(projectId), any(), any(), any(Pageable.class)))
+        when(statsHttpContract.findAnnotationsPerTermByProject(eq(projectId), any(), any(), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(
                 new StatTerm(0L, "No term", "#fff", 0),
                 new StatTerm(term.getId(), term.getName(), term.getColor(), 1)
@@ -193,7 +193,7 @@ public class StatsResourceTests {
             .andExpect(jsonPath("$.collection[?(@.username=='" + term.getName() + "')].id").value(
                 term.getId().intValue()))
             .andExpect(jsonPath("$.collection[?(@.username=='" + term.getName() + "')].value").value(1))
-            .andExpect(jsonPath("$.collection[?(@.key=='" + term.getName() + "')].value").value(1));;
+            .andExpect(jsonPath("$.collection[?(@.key=='" + term.getName() + "')].value").value(1));
 
         restStatsControllerMockMvc.perform(get("/api/project/{project}/stats/term.json", project.getId())
                 .param("startDate", String.valueOf(DateUtils.addDays(new Date(), -10).getTime()))
@@ -242,12 +242,15 @@ public class StatsResourceTests {
         when(statsHttpContract.findTermsByProject(eq(project.getId()), any(), any(), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(
                 new StatTerm(0L, "No term", "#fff", 0),
-                new StatTerm(term.getId(), term.getName(), term.getColor(), 0)
+                new StatTerm(term.getId(), term.getName(), term.getColor(), 2)
             )));
 
         restStatsControllerMockMvc.perform(get("/api/project/{project}/stats/termslide.json", project.getId()))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.collection", hasSize(equalTo(2))));
+            .andExpect(jsonPath("$.collection", hasSize(equalTo(2))))
+            .andExpect(jsonPath("$.collection[?(@.key=='" + term.getName() + "')].id").value(
+                term.getId().intValue()))
+            .andExpect(jsonPath("$.collection[?(@.key=='" + term.getName() + "')].value").value(2));
 
         restStatsControllerMockMvc.perform(get("/api/project/{project}/stats/termslide.json", project.getId())
                 .param("startDate", String.valueOf(DateUtils.addDays(new Date(), -20).getTime()))

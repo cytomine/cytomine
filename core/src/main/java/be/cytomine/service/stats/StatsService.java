@@ -250,14 +250,14 @@ public class StatsService {
         Optional<LocalDateTime> end = Optional.ofNullable(endDate)
             .map(d -> d.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime());
 
-        Set<Long> nonLeafTermIds = leafsOnly ? termRelationHttpContract.findAllByOntologyId(
-            project.getOntology()
-            .getId()
-        ).stream().map(TermRelationResponse::term1Id).collect(toSet()) : Set.of();
+        Set<Long> nonLeafTermIds = leafsOnly && project.getOntology() != null
+            ? termRelationHttpContract.findAllByOntologyId(project.getOntology().getId())
+                .stream().map(TermRelationResponse::term1Id).collect(toSet())
+            : Set.of();
 
         return statsHttpContract.findTermsByProject(project.getId(), start, end, Pageable.unpaged())
             .stream()
-            .filter(s -> !leafsOnly || !nonLeafTermIds.contains(s.id()))
+            .filter(s -> !leafsOnly || s.id() == null || !nonLeafTermIds.contains(s.id()))
             .map(s -> JsonObject.of("id", s.id(), "username", s.name(), "value", s.count(), "color", s.color()))
             .toList();
     }

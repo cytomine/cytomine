@@ -27,6 +27,10 @@ spec:
         - name: workspace
           persistentVolumeClaim:
             claimName: "e2e-test-reports"
+        - name: fixtures
+          persistentVolumeClaim:
+            claimName: e2e-fixtures-pvc
+            readOnly: true
       initContainers:
         - name: wait-for-services
           image: "{{ .Values.images.curl }}"
@@ -126,6 +130,9 @@ spec:
             mountPath: /tmp
           - name: workspace
             mountPath: /workspace
+          - name: fixtures
+            mountPath: /fixtures
+            readOnly: true
           env:
             - name: CYTOMINE_ADMIN_PASSWORD
               valueFrom:

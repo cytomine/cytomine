@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 public enum TestImage {
     BMP("images/snail.bmp", "bmp"),
     JPEG("images/flower.jpg", "jpg"),
+    PLANAR_TIFF("/fixtures/CMU-1.tiff", "tiff"),
     SVS("images/CMU-1-Small-Region.svs", "svs");
 
     private final String resourcePath;

@@ -106,7 +106,7 @@ dependencies {
 
     // liquibase
     liquibaseRuntime 'info.picocli:picocli:4.7.7'
-    implementation 'org.liquibase:liquibase-core:5.0.4'
+    implementation 'org.liquibase:liquibase-core:5.0.5'
 
     // Image processing
     implementation 'org.apache.commons:commons-imaging:1.0.0-alpha6'

@@ -138,16 +138,12 @@ configurations {
 }
 
 // run cucumber to verify features
-tasks.register('cucumber') {
-    group "verification"
+tasks.register('cucumber', JavaExec) {
+    group = "verification"
     dependsOn assemble, testClasses
-    doLast {
-        javaexec {
-            main = "io.cucumber.core.cli.Main"
-            classpath = configurations.cucumberRuntime + sourceSets.main.output + sourceSets.test.output
-            args = ['--plugin', 'pretty', '--glue', 'be.cytomine.appengine', 'src/test/resources']
-        }
-    }
+    mainClass = "io.cucumber.core.cli.Main"
+    classpath = configurations.cucumberRuntime + sourceSets.main.output + sourceSets.test.output
+    args = ['--plugin', 'pretty', '--glue', 'be.cytomine.appengine', 'src/test/resources']
 }
 
 compileJava {

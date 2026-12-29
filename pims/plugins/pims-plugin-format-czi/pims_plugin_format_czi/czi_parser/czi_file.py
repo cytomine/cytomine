@@ -312,12 +312,12 @@ class CZIFile():
         else:
             self._calibrated_magnification = 0
 
+        self._channel_names = [None for _ in range(self._n_concrete_channels)]
+        self._emission_wavelengths = [None for _ in range(self._n_concrete_channels)]
+        self._excitation_wavelengths = [None for _ in range(self._n_concrete_channels)]
         if hasattr(metadata.Information, 'Image'):
             if hasattr(metadata.Information.Image, 'Dimensions'):
                 dimensions = metadata.Information.Image.Dimensions
-                self._channel_names = [None for _ in range(self._n_concrete_channels)]
-                self._emission_wavelengths = [None for _ in range(self._n_concrete_channels)]
-                self._excitation_wavelengths = [None for _ in range(self._n_concrete_channels)]
                 if hasattr(dimensions, 'Channels'):
                     channels = dimensions.Channels.Channel
                     if channels is None:
@@ -330,7 +330,7 @@ class CZIFile():
                         elif hasattr(channel, 'Fluor'):
                             name = getattr(channel, 'Fluor')
                         elif hasattr(channel, '@Id'):
-                            name = getattr(channel, '@id')
+                            name = getattr(channel, '@Id')
                         else:
                             name = None
                         self._channel_names[index] = name
@@ -343,7 +343,7 @@ class CZIFile():
                         if hasattr(channel, 'EmissionWavelength'):
                             emission_wavelength = getattr(channel, 'EmissionWavelength')
                             if emission_wavelength is not None:
-                                if isinstance(excitation_wavelength, str):
+                                if isinstance(emission_wavelength, str):
                                     emission_wavelength = float(emission_wavelength) * UNIT_REGISTRY.Quantity('nm')
                                     self._emission_wavelengths[index] = emission_wavelength
                 if hasattr(dimensions, 'T') and hasattr(dimensions.T, 'Positions'):
@@ -356,8 +356,6 @@ class CZIFile():
                     if hasattr(positions, 'Interval') and hasattr(positions.Interval, 'Increment'):
                         self._depth_scale = float(positions.Interval.Increment)
                         self._depth_unit = UNIT_REGISTRY.Quantity('micrometer')
-                else:
-                    self._channel_names = [None for _ in range(self._n_concrete_channels)]
             if hasattr(metadata.Information.Image, 'AcquisitionDateAndTime'):
                 self._acquisition_datetime = metadata.Information.Image.AcquisitionDateAndTime
             else:
